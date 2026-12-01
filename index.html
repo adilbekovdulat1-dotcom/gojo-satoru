@@ -21,7 +21,7 @@
     .board-cell {
       background: linear-gradient(145deg, #1e3a8a, #172554);
       border: 2px solid #3b82f6;
-      transition: all 0.2s ease;
+      transition: transform 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
     }
     .board-cell:hover:not(:disabled) {
       transform: scale(1.03);
@@ -45,12 +45,12 @@
     }
     .match-selected {
       border-color: #facc15 !important;
-      background-color: rgba(250, 204, 21, 0.2) !important;
+      background-color: rgba(250, 204, 21, 0.22) !important;
       transform: scale(1.02);
     }
     .match-paired {
       border-color: #22c55e !important;
-      background-color: rgba(34, 197, 94, 0.15) !important;
+      background-color: rgba(34, 197, 94, 0.16) !important;
     }
   </style>
 </head>
@@ -64,11 +64,11 @@
       </div>
       <h1 class="text-4xl font-black tracking-tight text-white mb-2">СВОЯ ИГРА</h1>
       <p class="text-slate-400 text-sm mb-8">
-        Все вопросы, темы, ставки и финальные решения отображаются на экранах смартфонов участников в реальном времени.
+        Вопросы, ставки и общий рейтинг видны всем командам. Правильные ответы доступны только ведущему.
       </p>
 
       <div class="space-y-4">
-        <button onclick="startHost()" class="w-full py-4 px-6 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-2xl text-lg shadow-lg shadow-blue-600/30 transition">
+        <button onclick="startNewHostRoom()" class="w-full py-4 px-6 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-2xl text-lg shadow-lg shadow-blue-600/30 transition">
           Создать комнату ведущего (Ноутбук)
         </button>
 
@@ -101,7 +101,7 @@
   <div id="screen-host" class="hidden flex-1 flex flex-col">
     <!-- Верхняя панель -->
     <header class="bg-slate-900 border-b border-slate-800 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-      <div class="flex items-center gap-3">
+      <div class="flex items-center gap-2.5">
         <span class="font-black text-xl text-blue-400 tracking-tight">СВОЯ ИГРА</span>
         <div class="flex items-center gap-2 bg-slate-800 px-3 py-1.5 rounded-xl border border-slate-700">
           <span class="text-xs text-slate-400">Код:</span>
@@ -110,6 +110,9 @@
         </div>
         <button onclick="openQrModal()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl border border-slate-700">
           QR / Ссылка
+        </button>
+        <button onclick="recreateHostRoom()" class="px-3 py-1.5 bg-slate-800 hover:bg-blue-900/70 text-blue-300 text-xs font-semibold rounded-xl border border-slate-700" title="Создать новую чистую комнату с новым кодом">
+          Новая комната
         </button>
       </div>
 
@@ -129,8 +132,8 @@
         <button onclick="showPodium()" class="px-3.5 py-2 bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold rounded-xl transition">
           Итоги / Подиум
         </button>
-        <button onclick="resetFullGame()" class="px-3 py-2 bg-slate-800 hover:bg-rose-900/60 text-slate-300 text-xs font-semibold rounded-xl border border-slate-700" title="Сбросить прогресс игры">
-          Сброс
+        <button onclick="resetFullGame()" class="px-3 py-2 bg-slate-800 hover:bg-rose-900/60 text-slate-300 text-xs font-semibold rounded-xl border border-slate-700" title="Сбросить очки и сыгранные клетки">
+          Сброс очков
         </button>
       </div>
     </header>
@@ -153,7 +156,7 @@
         <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-900 p-4 rounded-2xl border border-slate-800">
           <div>
             <h2 class="text-lg font-extrabold text-white">Раунд 2: Ставки и письменный ответ</h2>
-            <p class="text-xs text-slate-400">Шаг 1: Выберите вопрос (игроки видят только тему и делают ставки). Шаг 2: Откройте вопрос для ответа.</p>
+            <p class="text-xs text-slate-400">Шаг 1: Игроки видят только тему и делают ставки. Шаг 2: Откройте вопрос. Правильный ответ виден только вам.</p>
           </div>
           <div class="flex items-center gap-2" id="r2-selector-buttons"></div>
         </div>
@@ -166,10 +169,11 @@
             </div>
             <img id="r2-image-preview" class="hidden max-h-56 rounded-xl mb-4 object-contain border border-slate-700" />
             <p id="r2-question-text" class="text-2xl font-bold text-slate-400 italic my-4">
-              Текст вопроса скрыт, пока команды делают ставки...
+              Текст вопроса скрыт от игроков, пока принимаются ставки...
             </p>
-            <div id="r2-answer-box" class="hidden p-4 bg-emerald-950/60 border border-emerald-700 rounded-xl mt-3">
-              <span class="text-xs text-emerald-400 uppercase font-bold">Правильный ответ:</span>
+            <!-- Ответ ведущего -->
+            <div class="p-4 bg-emerald-950/60 border border-emerald-700/70 rounded-xl mt-3">
+              <span class="text-xs text-emerald-400 uppercase font-bold">Правильный ответ (виден только ведущему):</span>
               <p id="r2-answer-text" class="text-lg font-bold text-white mt-1"></p>
             </div>
           </div>
@@ -186,7 +190,7 @@
               1. Закрыть ставки и открыть вопрос игрокам
             </button>
             <button onclick="r2RevealAnswer()" id="btn-r2-reveal" class="px-5 py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-sm">
-              2. Закрыть приём и показать правильный ответ
+              2. Закрыть приём ответов и оценить команды
             </button>
           </div>
         </div>
@@ -209,7 +213,8 @@
               <span id="r3-status-badge" class="px-3 py-1 bg-blue-500/20 text-blue-300 rounded-lg text-xs font-bold">Идёт выполнение</span>
             </div>
 
-            <div id="r3-pairs-display" class="grid grid-cols-1 md:grid-cols-2 gap-3 my-4"></div>
+            <div class="text-xs font-bold uppercase text-emerald-400 mb-2">Ключ правильных пар (только для ведущего):</div>
+            <div id="r3-pairs-display" class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4"></div>
           </div>
 
           <div class="my-4">
@@ -219,7 +224,7 @@
 
           <div class="pt-4 border-t border-slate-800 flex gap-3">
             <button onclick="r3FinishTask()" id="btn-r3-finish" class="px-6 py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-sm">
-              Завершить задание, показать пары и начислить баллы
+              Завершить задание и начислить баллы командам
             </button>
           </div>
         </div>
@@ -230,14 +235,14 @@
         <div class="bg-slate-900 border border-amber-500/40 rounded-2xl p-6">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
             <span class="px-3 py-1 bg-amber-500/20 text-amber-300 rounded-lg text-xs font-bold uppercase">Финальный раунд: Дипломатический / правовой кейс</span>
-            <button onclick="r4ToggleCriteria()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-semibold">
-              Подсказка / критерии для ведущего
+            <button onclick="r4ToggleCriteria()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-bold">
+              Показать / скрыть ответ и критерии (только ведущему)
             </button>
           </div>
           <h2 id="r4-title" class="text-2xl font-black text-white mb-3">Финал</h2>
           <img id="r4-image-preview" class="hidden max-h-56 rounded-xl mb-4 object-contain border border-slate-700" />
           <p id="r4-question" class="text-lg text-slate-200 leading-relaxed bg-slate-950/70 p-4 rounded-xl border border-slate-800"></p>
-          <div id="r4-criteria-box" class="hidden mt-3 p-4 bg-indigo-950/60 border border-indigo-700 rounded-xl text-sm text-indigo-200 whitespace-pre-line"></div>
+          <div id="r4-criteria-box" class="mt-3 p-4 bg-indigo-950/70 border border-indigo-700 rounded-xl text-sm text-indigo-200 whitespace-pre-line"></div>
         </div>
 
         <div class="flex-1 bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col">
@@ -253,12 +258,12 @@
 
     </main>
 
-    <!-- РЕДАКТОР ВОПРОСОВ (МОДАЛЬНОЕ ОКНО НА ВЕСЬ ЭКРАН) -->
+    <!-- РЕДАКТОР ВОПРОСОВ -->
     <div id="host-editor-view" class="hidden flex-1 p-4 md:p-6 max-w-7xl w-full mx-auto flex flex-col gap-4">
       <div class="bg-slate-900 border border-slate-700 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 class="text-xl font-black text-white">Редактор всех 4 раундов</h2>
-          <p class="text-xs text-slate-400">Изменения сохраняются автоматически. Вы можете прикреплять фото к вопросам (с автосжатием).</p>
+          <p class="text-xs text-slate-400">Изменения сохраняются автоматически. Можно прикреплять фото (с автосжатием).</p>
         </div>
         <div class="flex flex-wrap gap-2">
           <button onclick="exportJson()" class="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-xl border border-slate-600">
@@ -277,7 +282,6 @@
         </div>
       </div>
 
-      <!-- Вкладки редактора -->
       <div class="flex gap-2 overflow-x-auto">
         <button onclick="switchEditorTab(1)" id="ed-tab-1" class="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white">Раунд 1 (5 тем × 5)</button>
         <button onclick="switchEditorTab(2)" id="ed-tab-2" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-300">Раунд 2 (Ставки)</button>
@@ -289,7 +293,7 @@
     </div>
   </div>
 
-  <!-- МОДАЛЬНОЕ ОКНО ВОПРОСА РАУНДА 1 (ДЛЯ ВЕДУЩЕГО) -->
+  <!-- МОДАЛЬНОЕ ОКНО ВОПРОСА РАУНДА 1 (ТОЛЬКО У ВЕДУЩЕГО) -->
   <div id="modal-r1-question" class="hidden fixed inset-0 bg-slate-950/90 backdrop-blur-sm z-50 flex items-center justify-center p-4">
     <div class="max-w-3xl w-full bg-slate-900 border-2 border-blue-500 rounded-3xl p-6 md:p-8 shadow-2xl flex flex-col gap-5">
       <div class="flex items-center justify-between">
@@ -300,7 +304,6 @@
         <span id="m-r1-points" class="text-3xl font-black text-amber-400">100</span>
       </div>
 
-      <!-- Спецблок для Кота в мешке / Аукциона -->
       <div id="m-r1-special-controls" class="hidden bg-amber-500/10 border border-amber-500/40 rounded-2xl p-4 flex flex-wrap items-center gap-3">
         <span id="m-r1-special-desc" class="text-xs text-amber-200 font-semibold flex-1"></span>
         <div class="flex items-center gap-2">
@@ -319,13 +322,12 @@
         <p class="text-slate-400 text-sm">Нажмите «Открыть баззеры», чтобы участники могли нажать кнопку на телефоне.</p>
       </div>
 
-      <!-- Ответ (скрыт до нажатия) -->
-      <div id="m-r1-answer-box" class="hidden p-4 rounded-2xl bg-emerald-950/70 border border-emerald-600 text-center">
-        <span class="text-xs uppercase font-bold text-emerald-400">Правильный ответ:</span>
+      <!-- Ответ (виден ТОЛЬКО ведущему) -->
+      <div id="m-r1-answer-box" class="p-4 rounded-2xl bg-emerald-950/70 border border-emerald-600/80 text-center">
+        <span class="text-xs uppercase font-bold text-emerald-400">Правильный ответ (виден только вам):</span>
         <p id="m-r1-answer" class="text-xl font-extrabold text-white mt-1"></p>
       </div>
 
-      <!-- Кнопки управления вопросом -->
       <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
         <div class="flex flex-wrap gap-2">
           <button onclick="r1OpenBuzzers()" id="btn-r1-buzz-open" class="px-5 py-3 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl text-sm shadow-lg shadow-blue-600/30">
@@ -340,11 +342,8 @@
         </div>
 
         <div class="flex gap-2">
-          <button onclick="r1ShowAnswer()" class="px-4 py-3 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold rounded-xl text-sm">
-            Показать ответ
-          </button>
-          <button onclick="r1CloseQuestion()" class="px-4 py-3 bg-slate-700 hover:bg-slate-600 text-white font-bold rounded-xl text-sm">
-            Закрыть
+          <button onclick="r1CloseQuestion()" class="px-5 py-3 bg-slate-700 hover:bg-slate-600 text-white font-bold rounded-xl text-sm">
+            Закрыть вопрос
           </button>
         </div>
       </div>
@@ -365,14 +364,14 @@
     </div>
   </div>
 
-  <!-- МОДАЛЬНОЕ ОКНО ПОДИУМА / ИТОГОВ -->
+  <!-- МОДАЛЬНОЕ ОКНО ПОДИУМА / ИТОГОВ (ДЛЯ ВЕДУЩЕГО) -->
   <div id="modal-podium" class="hidden fixed inset-0 bg-slate-950/95 z-50 flex items-center justify-center p-4">
     <div class="max-w-2xl w-full bg-slate-900 border-2 border-amber-500 rounded-3xl p-8 text-center space-y-6">
-      <div class="inline-block px-4 py-1 rounded-full bg-amber-500/20 text-amber-300 text-xs font-bold uppercase">Итоги игры</div>
+      <div class="inline-block px-4 py-1 rounded-full bg-amber-500/20 text-amber-300 text-xs font-bold uppercase">Итоги игры (отображаются всем игрокам)</div>
       <h2 class="text-3xl font-black text-white">Таблица победителей</h2>
       <div id="podium-list" class="space-y-3 text-left"></div>
-      <button onclick="document.getElementById('modal-podium').classList.add('hidden')" class="px-6 py-3 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl text-sm">
-        Вернуться к экрану ведущего
+      <button onclick="closePodium()" class="px-6 py-3 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl text-sm">
+        Вернуться к игре
       </button>
     </div>
   </div>
@@ -389,24 +388,40 @@
       <div>
         <div class="flex items-center gap-2">
           <span id="p-team-name" class="font-extrabold text-white text-base">Команда</span>
-          <span id="p-conn-dot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          <span id="p-conn-dot" class="w-2 h-2 rounded-full bg-amber-500"></span>
         </div>
-        <span id="p-round-label" class="text-xs text-blue-400 font-semibold">Раунд 1: Классика</span>
+        <span id="p-round-label" class="text-xs text-blue-400 font-semibold">Подключение...</span>
       </div>
-      <div class="text-right">
-        <div class="text-xs text-slate-400">Ваш счёт</div>
-        <div id="p-score" class="text-2xl font-black text-amber-400">0</div>
+      <div class="flex items-center gap-3">
+        <div class="text-right">
+          <div class="text-[11px] text-slate-400">Ваш счёт</div>
+          <div id="p-score" class="text-2xl font-black text-amber-400">0</div>
+        </div>
+        <button onclick="leavePlayerRoom()" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-bold rounded-lg border border-slate-700" title="Выйти из комнаты">
+          Выход
+        </button>
       </div>
     </header>
 
-    <!-- Спойлер с общим рейтингом -->
-    <details class="bg-slate-900/60 border-b border-slate-800 px-4 py-2 text-xs">
-      <summary class="cursor-pointer text-slate-400 font-semibold select-none">Таблица всех команд (нажмите)</summary>
-      <div id="p-leaderboard" class="pt-2 space-y-1"></div>
-    </details>
+    <!-- ВСЕГДА ВИДИМАЯ ПАНЕЛЬ КОМАНД И ОЧКОВ НА ТЕЛЕФОНЕ -->
+    <div class="bg-slate-900/90 border-b border-slate-800 px-3 py-2">
+      <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Команды и счёт в реальном времени:</div>
+      <div id="p-leaderboard" class="flex gap-2 overflow-x-auto pb-1">
+        <span class="text-xs text-slate-500 italic">Загрузка списка команд...</span>
+      </div>
+    </div>
+
+    <!-- МОДАЛКА ИТОГОВ НА ТЕЛЕФОНЕ, КОГДА ВЕДУЩИЙ ОТКРЫЛ ПОДИУМ -->
+    <div id="p-podium-overlay" class="hidden flex-1 p-5 flex flex-col justify-center gap-4 bg-slate-950">
+      <div class="bg-slate-900 border-2 border-amber-500 rounded-3xl p-6 text-center space-y-4">
+        <span class="px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 text-xs font-bold uppercase">Игра завершена</span>
+        <h2 class="text-2xl font-black text-white">Итоговый рейтинг</h2>
+        <div id="p-podium-list" class="space-y-2.5 text-left"></div>
+      </div>
+    </div>
 
     <!-- Основная контент-зона игрока -->
-    <main class="flex-1 p-4 flex flex-col justify-between gap-4 overflow-y-auto">
+    <main id="p-main-content" class="flex-1 p-4 flex flex-col justify-between gap-4 overflow-y-auto">
 
       <!-- ИГРОК: РАУНД 1 (КЛАССИКА) -->
       <div id="player-r1-view" class="flex-1 flex flex-col justify-between gap-4">
@@ -419,10 +434,6 @@
           <p id="p-r1-question" class="text-base font-bold text-white leading-snug">
             Ведущий выбирает вопрос на игровом табло...
           </p>
-          <div id="p-r1-answer-reveal" class="hidden mt-3 p-3 bg-emerald-950/80 border border-emerald-700 rounded-xl">
-            <span class="text-[10px] uppercase font-bold text-emerald-400">Правильный ответ:</span>
-            <p id="p-r1-answer-text" class="text-sm font-bold text-white mt-0.5"></p>
-          </div>
         </div>
 
         <!-- Мини-карта тем, когда вопрос не открыт -->
@@ -452,10 +463,6 @@
           <p id="p-r2-question" class="text-base font-bold text-white">
             Сделайте ставку, ориентируясь на тему вопроса!
           </p>
-          <div id="p-r2-answer-reveal" class="hidden p-3 bg-emerald-950/80 border border-emerald-700 rounded-xl">
-            <span class="text-[10px] uppercase font-bold text-emerald-400">Правильный ответ:</span>
-            <p id="p-r2-answer-text" class="text-sm font-bold text-white mt-0.5"></p>
-          </div>
         </div>
 
         <!-- Этап 1: Выбор ставки -->
@@ -478,6 +485,11 @@
           <button onclick="sendR2Answer()" id="btn-p-r2-ans" class="w-full py-3.5 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl text-base">
             Отправить ответ
           </button>
+        </div>
+
+        <!-- Этап 3: Ожидание оценки ведущего (без показа правильного ответа) -->
+        <div id="p-r2-wait-box" class="hidden bg-slate-900 border border-slate-700 rounded-2xl p-4 text-center text-sm text-slate-300">
+          Приём ответов завершён. Ведущий проверяет ответы и начисляет баллы...
         </div>
       </div>
 
@@ -630,12 +642,24 @@ const DEFAULT_PACK = {
   }
 };
 
+const PEER_CONFIG = {
+  debug: 1,
+  config: {
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+      { urls: 'stun:stun2.l.google.com:19302' },
+      { urls: 'stun:global.stun.twilio.com:3478' }
+    ]
+  }
+};
+
 // ============================================================================
 // СОСТОЯНИЕ ПРИЛОЖЕНИЯ
 // ============================================================================
 let pack = null;
 try {
-  pack = JSON.parse(localStorage.getItem('svoya_igra_pack_v4'));
+  pack = JSON.parse(localStorage.getItem('svoya_igra_pack_v5'));
 } catch (e) {}
 if (!pack || !pack.round1 || !pack.round2 || !pack.round3 || !pack.round4) {
   pack = JSON.parse(JSON.stringify(DEFAULT_PACK));
@@ -646,26 +670,27 @@ let peer = null;
 let connections = {}; // для ведущего: playerId -> DataConnection
 let hostConn = null;  // для игрока: DataConnection к ведущему
 
-let hostState = {
-  roomCode: '',
-  round: 1,
-  teams: {}, // playerId -> { id, name, score, online }
-  // Раунд 1
-  usedCells: {}, // "tIdx-qIdx": true
-  activeR1: null, // { tIdx, qIdx, points, buzzOpen, buzzedBy, answerRevealed, wrongTeams: [] }
-  // Раунд 2
-  r2Index: 0,
-  r2Phase: 'betting', // 'betting' | 'answering' | 'revealed'
-  r2Data: {}, // playerId -> { bet, answer, judged }
-  // Раунд 3
-  r3Index: 0,
-  r3Finished: false,
-  r3ShuffledRight: [],
-  r3Submissions: {}, // playerId -> { pairs: {left: right}, scoreAwarded }
-  // Раунд 4
-  r4Open: true,
-  r4Submissions: {} // playerId -> { text, pointsAwarded }
-};
+let hostState = createEmptyHostState('');
+
+function createEmptyHostState(code) {
+  return {
+    roomCode: code,
+    round: 1,
+    podiumVisible: false,
+    teams: {}, // playerId -> { id, name, score, online }
+    usedCells: {},
+    activeR1: null,
+    r2Index: 0,
+    r2Phase: 'betting',
+    r2Data: {},
+    r3Index: 0,
+    r3Finished: false,
+    r3ShuffledRight: [],
+    r3Submissions: {},
+    r4Open: true,
+    r4Submissions: {}
+  };
+}
 
 let playerSession = {
   roomCode: '',
@@ -677,13 +702,14 @@ let latestPublicState = null;
 let wakeLock = null;
 let heartbeatTimer = null;
 let reconnectTimer = null;
+let sharedAudioCtx = null;
 
 // Локальное состояние игрока для Раунда 3
 let pR3SelectedLeft = null;
-let pR3Pairs = {}; // left -> right
+let pR3Pairs = {};
 
 // ============================================================================
-// УТИЛИТЫ: WAKE LOCK, ЗВУК, URL ПАРАМЕТРЫ
+// УТИЛИТЫ: WAKE LOCK, ЗВУК, ОЧИСТКА СЕТИ
 // ============================================================================
 async function requestWakeLock() {
   try {
@@ -710,104 +736,106 @@ window.addEventListener('focus', () => {
 
 function playBeep(freq = 660, duration = 0.15) {
   try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
+    if (!sharedAudioCtx) {
+      sharedAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (sharedAudioCtx.state === 'suspended') {
+      sharedAudioCtx.resume();
+    }
+    const osc = sharedAudioCtx.createOscillator();
+    const gain = sharedAudioCtx.createGain();
     osc.type = 'sine';
     osc.frequency.value = freq;
-    gain.gain.setValueAtTime(0.15, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+    gain.gain.setValueAtTime(0.15, sharedAudioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, sharedAudioCtx.currentTime + duration);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(sharedAudioCtx.destination);
     osc.start();
-    osc.stop(ctx.currentTime + duration);
+    osc.stop(sharedAudioCtx.currentTime + duration);
   } catch (e) {}
 }
 
-// Проверка кода комнаты в URL (?room=1234) и восстановление сессии
+function cleanupNetwork() {
+  if (heartbeatTimer) {
+    clearInterval(heartbeatTimer);
+    heartbeatTimer = null;
+  }
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+  for (const pid in connections) {
+    try { connections[pid].close(); } catch (e) {}
+  }
+  connections = {};
+  if (hostConn) {
+    try { hostConn.close(); } catch (e) {}
+    hostConn = null;
+  }
+  if (peer) {
+    try { peer.destroy(); } catch (e) {}
+    peer = null;
+  }
+}
+
 window.addEventListener('DOMContentLoaded', () => {
   const params = new URLSearchParams(window.location.search);
   const urlRoom = params.get('room');
   if (urlRoom) {
     document.getElementById('join-code').value = urlRoom.toUpperCase();
   }
-
-  const savedPlayer = localStorage.getItem('svoya_igra_player_session');
-  if (savedPlayer && !urlRoom) {
-    try {
-      const parsed = JSON.parse(savedPlayer);
-      if (parsed.roomCode && parsed.teamName) {
-        document.getElementById('join-code').value = parsed.roomCode;
-        document.getElementById('join-team').value = parsed.teamName;
-      }
-    } catch (e) {}
-  }
 });
 
 function savePack() {
-  localStorage.setItem('svoya_igra_pack_v4', JSON.stringify(pack));
-}
-
-function saveHostState() {
   try {
-    localStorage.setItem('svoya_igra_host_state', JSON.stringify(hostState));
+    localStorage.setItem('svoya_igra_pack_v5', JSON.stringify(pack));
   } catch (e) {}
 }
 
 // ============================================================================
-// РЕЖИМ ВЕДУЩЕГО (HOST)
+// РЕЖИМ ВЕДУЩЕГО (HOST) — СВОБОДНОЕ ПЕРЕСОЗДАНИЕ КОМНАТЫ
 // ============================================================================
-function startHost() {
+function generateFreshRoomCode() {
+  return Math.floor(1000 + Math.random() * 9000).toString();
+}
+
+function startNewHostRoom() {
+  cleanupNetwork();
   role = 'host';
   requestWakeLock();
+
+  const newCode = generateFreshRoomCode();
+  hostState = createEmptyHostState(newCode);
+  prepareR3Shuffle();
+
   document.getElementById('screen-start').classList.add('hidden');
+  document.getElementById('screen-player').classList.add('hidden');
   document.getElementById('screen-host').classList.remove('hidden');
-
-  const savedState = localStorage.getItem('svoya_igra_host_state');
-  if (savedState) {
-    try {
-      const parsed = JSON.parse(savedState);
-      if (parsed && parsed.roomCode) {
-        hostState = { ...hostState, ...parsed };
-      }
-    } catch (e) {}
-  }
-
-  if (!hostState.roomCode) {
-    hostState.roomCode = Math.floor(1000 + Math.random() * 9000).toString();
-  }
-  if (!hostState.r3ShuffledRight || hostState.r3ShuffledRight.length === 0) {
-    prepareR3Shuffle();
-  }
-
   document.getElementById('host-room-code').textContent = hostState.roomCode;
+  document.getElementById('host-conn-dot').className = 'w-2.5 h-2.5 rounded-full bg-amber-500';
+
   initHostPeer();
   renderHostAll();
 }
 
+function recreateHostRoom() {
+  if (!confirm('Создать новую комнату с новым кодом? Текущие игроки будут отключены.')) return;
+  startNewHostRoom();
+}
+
 function initHostPeer() {
   const peerId = 'svoya-igra-host-' + hostState.roomCode;
-  const PEER_CONFIG = {
-  debug: 1,
-  config: {
-    iceServers: [
-      { urls: 'stun:stun.l.google.com:19302' },
-      { urls: 'stun:stun1.l.google.com:19302' },
-      { urls: 'stun:stun2.l.google.com:19302' },
-      { urls: 'stun:global.stun.twilio.com:3478' }
-    ]
-  }
-};
-peer = new Peer(peerId, PEER_CONFIG);
+  peer = new Peer(peerId, PEER_CONFIG);
 
   peer.on('open', () => {
     document.getElementById('host-conn-dot').className = 'w-2.5 h-2.5 rounded-full bg-emerald-500';
-    saveHostState();
   });
 
   peer.on('error', (err) => {
     if (err.type === 'unavailable-id') {
-      hostState.roomCode = Math.floor(1000 + Math.random() * 9000).toString();
+      // Если код случайно занят в сети PeerJS — автоматически берём другой код
+      try { peer.destroy(); } catch (e) {}
+      hostState.roomCode = generateFreshRoomCode();
       document.getElementById('host-room-code').textContent = hostState.roomCode;
       initHostPeer();
     } else {
@@ -816,8 +844,9 @@ peer = new Peer(peerId, PEER_CONFIG);
   });
 
   peer.on('disconnected', () => {
+    if (role !== 'host' || !peer || peer.destroyed) return;
     document.getElementById('host-conn-dot').className = 'w-2.5 h-2.5 rounded-full bg-amber-500';
-    peer.reconnect();
+    try { peer.reconnect(); } catch (e) {}
   });
 
   peer.on('connection', (conn) => {
@@ -828,6 +857,7 @@ peer = new Peer(peerId, PEER_CONFIG);
           if (hostState.teams[pid]) hostState.teams[pid].online = false;
           delete connections[pid];
           renderHostTeams();
+          broadcastState();
         }
       }
     });
@@ -839,6 +869,7 @@ function handleHostMessage(conn, msg) {
 
   if (msg.type === 'JOIN') {
     const { playerId, teamName } = msg;
+    if (!playerId || !teamName) return;
     connections[playerId] = conn;
     if (!hostState.teams[playerId]) {
       hostState.teams[playerId] = { id: playerId, name: teamName, score: 0, online: true };
@@ -846,14 +877,14 @@ function handleHostMessage(conn, msg) {
       hostState.teams[playerId].name = teamName;
       hostState.teams[playerId].online = true;
     }
-    saveHostState();
     renderHostTeams();
-    try { conn.send({ type: 'STATE', state: buildPublicState() }); } catch (e) {}
+    const statePayload = { type: 'STATE', state: buildPublicState() };
+    try { conn.send(statePayload); } catch (e) {}
     broadcastState();
   }
 
   else if (msg.type === 'PING') {
-    conn.send({ type: 'PONG' });
+    try { conn.send({ type: 'PONG' }); } catch (e) {}
   }
 
   else if (msg.type === 'BUZZ') {
@@ -907,7 +938,7 @@ function handleHostMessage(conn, msg) {
   }
 }
 
-// Формирование публичного состояния (БЕЗ СЕКРЕТНЫХ ОТВЕТОВ)
+// Формирование публичного состояния (ПРАВИЛЬНЫЕ ОТВЕТЫ ПОЛНОСТЬЮ ИСКЛЮЧЕНЫ)
 function buildPublicState() {
   const teamsList = Object.values(hostState.teams).map(t => ({
     id: t.id, name: t.name, score: t.score, online: t.online
@@ -925,7 +956,7 @@ function buildPublicState() {
   };
 
   if (hostState.activeR1) {
-    const { tIdx, qIdx, points, buzzOpen, buzzedBy, answerRevealed, wrongTeams } = hostState.activeR1;
+    const { tIdx, qIdx, points, buzzOpen, buzzedBy, wrongTeams } = hostState.activeR1;
     const qObj = pack.round1[tIdx].questions[qIdx];
     r1Public.active = {
       topic: pack.round1[tIdx].title,
@@ -935,19 +966,17 @@ function buildPublicState() {
       buzzOpen,
       buzzedBy,
       buzzedName: buzzedBy && hostState.teams[buzzedBy] ? hostState.teams[buzzedBy].name : '',
-      wrongTeams,
-      answer: answerRevealed ? qObj.a : null
+      wrongTeams
     };
   }
 
-  const r2Item = pack.round2[hostState.r2Index] || { topic: '', q: '', a: '', image: '' };
+  const r2Item = pack.round2[hostState.r2Index] || { topic: '', q: '', image: '' };
   let r2Public = {
     index: hostState.r2Index,
     phase: hostState.r2Phase,
     topic: r2Item.topic,
     q: hostState.r2Phase !== 'betting' ? r2Item.q : null,
     image: hostState.r2Phase !== 'betting' ? (r2Item.image || '') : '',
-    answer: hostState.r2Phase === 'revealed' ? r2Item.a : null,
     playerStatuses: {}
   };
   for (const pid in hostState.r2Data) {
@@ -965,7 +994,6 @@ function buildPublicState() {
     leftItems: r3Task.pairs.map(p => p.left),
     rightItems: hostState.r3ShuffledRight,
     finished: hostState.r3Finished,
-    correctPairs: hostState.r3Finished ? r3Task.pairs : null,
     submissions: {}
   };
   for (const pid in hostState.r3Submissions) {
@@ -985,6 +1013,7 @@ function buildPublicState() {
 
   return {
     round: hostState.round,
+    podiumVisible: hostState.podiumVisible,
     teams: teamsList,
     r1: r1Public,
     r2: r2Public,
@@ -994,7 +1023,6 @@ function buildPublicState() {
 }
 
 function broadcastState() {
-  saveHostState();
   const payload = { type: 'STATE', state: buildPublicState() };
   for (const pid in connections) {
     const conn = connections[pid];
@@ -1009,6 +1037,7 @@ function broadcastState() {
 // ============================================================================
 function setRound(r) {
   hostState.round = r;
+  hostState.podiumVisible = false;
   if (r === 3 && (!hostState.r3ShuffledRight || hostState.r3ShuffledRight.length === 0)) {
     prepareR3Shuffle();
   }
@@ -1051,8 +1080,19 @@ function renderHostTeams() {
         <span class="font-black text-amber-400 text-base min-w-[44px] text-center">${t.score}</span>
         <button onclick="adjustScore('${t.id}', 100)" class="w-6 h-6 rounded bg-slate-700 hover:bg-emerald-600 text-xs font-bold">+</button>
       </div>
+      <button onclick="removeTeam('${t.id}')" class="ml-1 text-slate-500 hover:text-rose-400 text-xs font-bold" title="Удалить команду">✕</button>
     </div>
   `).join('');
+}
+
+function removeTeam(pid) {
+  if (connections[pid]) {
+    try { connections[pid].close(); } catch (e) {}
+    delete connections[pid];
+  }
+  delete hostState.teams[pid];
+  renderHostTeams();
+  broadcastState();
 }
 
 function adjustScore(pid, delta) {
@@ -1098,7 +1138,6 @@ function openR1Cell(tIdx, qIdx) {
     points: qObj.points,
     buzzOpen: false,
     buzzedBy: null,
-    answerRevealed: false,
     wrongTeams: []
   };
 
@@ -1106,7 +1145,6 @@ function openR1Cell(tIdx, qIdx) {
   document.getElementById('m-r1-points').textContent = qObj.points;
   document.getElementById('m-r1-text').textContent = qObj.q;
   document.getElementById('m-r1-answer').textContent = qObj.a;
-  document.getElementById('m-r1-answer-box').classList.add('hidden');
 
   const imgEl = document.getElementById('m-r1-image');
   if (qObj.image) {
@@ -1194,8 +1232,6 @@ function r1Judge(isCorrect) {
     if (hostState.teams[pid]) hostState.teams[pid].score += ar.points;
     ar.buzzedBy = null;
     ar.buzzOpen = false;
-    ar.answerRevealed = true;
-    document.getElementById('m-r1-answer-box').classList.remove('hidden');
     playBeep(780, 0.2);
     renderHostTeams();
     renderR1ModalState();
@@ -1210,15 +1246,6 @@ function r1Judge(isCorrect) {
     renderR1ModalState();
     broadcastState();
   }
-}
-
-function r1ShowAnswer() {
-  if (!hostState.activeR1) return;
-  hostState.activeR1.answerRevealed = true;
-  hostState.activeR1.buzzOpen = false;
-  document.getElementById('m-r1-answer-box').classList.remove('hidden');
-  renderR1ModalState();
-  broadcastState();
 }
 
 function r1CloseQuestion() {
@@ -1252,17 +1279,16 @@ function renderHostR2() {
 
   const item = pack.round2[hostState.r2Index] || { topic: '—', q: '', a: '', image: '' };
   document.getElementById('r2-topic-badge').textContent = `Тема: ${item.topic}`;
+  document.getElementById('r2-answer-text').textContent = item.a;
 
   const phaseBadge = document.getElementById('r2-phase-badge');
   const qText = document.getElementById('r2-question-text');
-  const ansBox = document.getElementById('r2-answer-box');
   const imgEl = document.getElementById('r2-image-preview');
 
   if (hostState.r2Phase === 'betting') {
     phaseBadge.textContent = 'Этап 1: Приём ставок';
-    qText.textContent = 'Текст вопроса скрыт, пока команды делают ставки...';
+    qText.textContent = 'Текст вопроса скрыт от игроков, пока принимаются ставки...';
     qText.className = 'text-xl font-semibold text-slate-500 italic my-4';
-    ansBox.classList.add('hidden');
     imgEl.classList.add('hidden');
   } else {
     phaseBadge.textContent = hostState.r2Phase === 'answering' ? 'Этап 2: Приём письменных ответов' : 'Этап 3: Проверка ответов';
@@ -1273,12 +1299,6 @@ function renderHostR2() {
       imgEl.classList.remove('hidden');
     } else {
       imgEl.classList.add('hidden');
-    }
-    if (hostState.r2Phase === 'revealed') {
-      document.getElementById('r2-answer-text').textContent = item.a;
-      ansBox.classList.remove('hidden');
-    } else {
-      ansBox.classList.add('hidden');
     }
   }
 
@@ -1294,9 +1314,7 @@ function renderHostR2() {
     const betStr = sub.bet !== undefined ? `${sub.bet} б.` : 'думает...';
     let ansDisplay = '<span class="text-slate-500 italic">ожидание...</span>';
     if (sub.answer !== undefined) {
-      ansDisplay = hostState.r2Phase === 'revealed'
-        ? `<strong class="text-white">${escapeHtml(sub.answer)}</strong>`
-        : `<span class="text-emerald-400 font-bold">Ответ получен ✓</span>`;
+      ansDisplay = `<strong class="text-white">${escapeHtml(sub.answer)}</strong>`;
     }
 
     let judgeBtns = '';
@@ -1386,14 +1404,13 @@ function renderHostR3() {
   document.getElementById('r3-task-title').textContent = task.title;
   document.getElementById('r3-status-badge').textContent = hostState.r3Finished ? 'Завершено' : 'Команды соединяют пары...';
 
+  // Ведущий всегда видит правильные пары у себя на экране
   const pairsBox = document.getElementById('r3-pairs-display');
   pairsBox.innerHTML = task.pairs.map(p => `
     <div class="flex items-center justify-between bg-slate-950 border border-slate-800 px-4 py-3 rounded-xl">
       <span class="font-bold text-white text-sm">${escapeHtml(p.left)}</span>
       <span class="text-slate-500 mx-2">→</span>
-      <span class="font-bold text-sm ${hostState.r3Finished ? 'text-emerald-400' : 'text-slate-600'}">
-        ${hostState.r3Finished ? escapeHtml(p.right) : '???'}
-      </span>
+      <span class="font-bold text-sm text-emerald-400">${escapeHtml(p.right)}</span>
     </div>
   `).join('');
 
@@ -1517,6 +1534,7 @@ function closeQrModal() {
 }
 
 function showPodium() {
+  hostState.podiumVisible = true;
   const sorted = Object.values(hostState.teams).sort((a, b) => b.score - a.score);
   const medals = ['🥇 1 место', '🥈 2 место', '🥉 3 место'];
   document.getElementById('podium-list').innerHTML = sorted.length === 0
@@ -1531,11 +1549,19 @@ function showPodium() {
       </div>
     `).join('');
   document.getElementById('modal-podium').classList.remove('hidden');
+  broadcastState();
+}
+
+function closePodium() {
+  hostState.podiumVisible = false;
+  document.getElementById('modal-podium').classList.add('hidden');
+  broadcastState();
 }
 
 function resetFullGame() {
-  if (!confirm('Сбросить очки всех команд и сыгранные вопросы для новой игры?')) return;
+  if (!confirm('Сбросить очки всех команд и сыгранные вопросы для новой игры в этой комнате?')) return;
   hostState.round = 1;
+  hostState.podiumVisible = false;
   hostState.usedCells = {};
   hostState.activeR1 = null;
   hostState.r2Index = 0;
@@ -1555,7 +1581,7 @@ function resetFullGame() {
 }
 
 // ============================================================================
-// РЕДАКТОР ВОПРОСОВ (4 РАУНДА + СЖАТИЕ КАРТИНОК + JSON)
+// РЕДАКТОР ВОПРОСОВ
 // ============================================================================
 let editorOpen = false;
 let currentEditorTab = 1;
@@ -1794,13 +1820,16 @@ function restoreDefaultPack() {
 }
 
 // ============================================================================
-// РЕЖИМ ИГРОКА (СМАРТФОН + АВТОРЕКОННЕКТ)
+// РЕЖИМ ИГРОКА (СМАРТФОН + ВИДИМЫЕ КОМАНДЫ + АВТОРЕКОННЕКТ)
 // ============================================================================
 function joinGame() {
   const code = document.getElementById('join-code').value.trim().toUpperCase();
   const team = document.getElementById('join-team').value.trim();
   if (code.length < 4) return alert('Введите 4-значный код комнаты');
   if (!team) return alert('Введите название команды');
+
+  cleanupNetwork();
+  latestPublicState = null;
 
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem('svoya_igra_player_session')) || {}; } catch (e) {}
@@ -1810,17 +1839,28 @@ function joinGame() {
     teamName: team,
     playerId: (saved.roomCode === code && saved.playerId) ? saved.playerId : ('p-' + Math.random().toString(36).substr(2, 9))
   };
-  localStorage.setItem('svoya_igra_player_session', JSON.stringify(playerSession));
+  try { localStorage.setItem('svoya_igra_player_session', JSON.stringify(playerSession)); } catch (e) {}
 
   role = 'player';
   requestWakeLock();
   document.getElementById('screen-start').classList.add('hidden');
+  document.getElementById('screen-host').classList.add('hidden');
   document.getElementById('screen-player').classList.remove('hidden');
+
   document.getElementById('p-team-name').textContent = playerSession.teamName;
+  document.getElementById('p-round-label').textContent = 'Подключение к комнате ' + code + '...';
   document.getElementById('p-r1-topic').textContent = 'Подключение к комнате ' + code + '...';
-  document.getElementById('p-r1-question').textContent = 'Устанавливаем связь с экраном ведущего. Если это занимает больше 5 секунд — проверьте код комнаты.';
+  document.getElementById('p-r1-question').textContent = 'Устанавливаем связь с экраном ведущего...';
 
   connectPlayerPeer();
+}
+
+function leavePlayerRoom() {
+  cleanupNetwork();
+  role = null;
+  latestPublicState = null;
+  document.getElementById('screen-player').classList.add('hidden');
+  document.getElementById('screen-start').classList.remove('hidden');
 }
 
 function connectPlayerPeer() {
@@ -1830,16 +1870,18 @@ function connectPlayerPeer() {
   peer = new Peer(PEER_CONFIG);
 
   peer.on('open', () => {
-    connectToHost();
+    if (role === 'player') connectToHost();
   });
 
   peer.on('error', () => {
+    if (role !== 'player') return;
     showReconnectBanner(true);
     scheduleReconnect();
   });
 }
 
 function connectToHost() {
+  if (role !== 'player') return;
   if (!peer || peer.destroyed) {
     connectPlayerPeer();
     return;
@@ -1865,11 +1907,13 @@ function connectToHost() {
   });
 
   hostConn.on('close', () => {
+    if (role !== 'player') return;
     showReconnectBanner(true);
     scheduleReconnect();
   });
 
   hostConn.on('error', () => {
+    if (role !== 'player') return;
     showReconnectBanner(true);
     scheduleReconnect();
   });
@@ -1878,6 +1922,7 @@ function connectToHost() {
 function startPlayerHeartbeat() {
   if (heartbeatTimer) clearInterval(heartbeatTimer);
   heartbeatTimer = setInterval(() => {
+    if (role !== 'player') return;
     if (hostConn && hostConn.open) {
       try {
         if (!latestPublicState) {
@@ -1939,13 +1984,42 @@ function renderPlayerState() {
   const myScore = me ? me.score : 0;
   document.getElementById('p-score').textContent = myScore;
 
+  // Открытая панель всех команд и их очков на телефоне
   const sortedTeams = [...st.teams].sort((a, b) => b.score - a.score);
-  document.getElementById('p-leaderboard').innerHTML = sortedTeams.map((t, i) => `
-    <div class="flex justify-between py-1 border-b border-slate-800/60 ${t.id === playerSession.playerId ? 'text-amber-300 font-bold' : 'text-slate-300'}">
-      <span>${i + 1}. ${escapeHtml(t.name)}</span>
-      <span>${t.score}</span>
-    </div>
-  `).join('');
+  document.getElementById('p-leaderboard').innerHTML = sortedTeams.length === 0
+    ? '<span class="text-xs text-slate-500">Нет команд</span>'
+    : sortedTeams.map((t, i) => {
+        const isMe = t.id === playerSession.playerId;
+        return `
+          <div class="shrink-0 px-2.5 py-1 rounded-xl border text-xs flex items-center gap-1.5 ${isMe ? 'bg-amber-500/20 border-amber-400 text-amber-200 font-extrabold' : 'bg-slate-950 border-slate-800 text-slate-200 font-semibold'}">
+            <span class="text-slate-400">#${i + 1}</span>
+            <span>${escapeHtml(t.name)}</span>
+            <span class="font-black ${isMe ? 'text-amber-300' : 'text-blue-400'}">${t.score}</span>
+          </div>
+        `;
+      }).join('');
+
+  // Если ведущий открыл итоговый подиум — показываем его на всех телефонах
+  const podiumOverlay = document.getElementById('p-podium-overlay');
+  const mainContent = document.getElementById('p-main-content');
+  if (st.podiumVisible) {
+    podiumOverlay.classList.remove('hidden');
+    mainContent.classList.add('hidden');
+    const medals = ['🥇 1 место', '🥈 2 место', '🥉 3 место'];
+    document.getElementById('p-podium-list').innerHTML = sortedTeams.map((t, i) => `
+      <div class="flex items-center justify-between p-3.5 rounded-2xl ${i === 0 ? 'bg-amber-500/20 border-2 border-amber-400' : 'bg-slate-800 border border-slate-700'}">
+        <div>
+          <span class="text-xs font-black text-amber-300 block">${medals[i] || `${i + 1} место`}</span>
+          <span class="font-extrabold text-base text-white">${escapeHtml(t.name)}</span>
+        </div>
+        <span class="text-xl font-black text-amber-400">${t.score}</span>
+      </div>
+    `).join('');
+    return;
+  } else {
+    podiumOverlay.classList.add('hidden');
+    mainContent.classList.remove('hidden');
+  }
 
   const roundNames = {
     1: 'Раунд 1: Классика',
@@ -1961,11 +2035,10 @@ function renderPlayerState() {
     else el.classList.add('hidden');
   }
 
-  // РАУНД 1 НА ТЕЛЕФОНЕ
+  // РАУНД 1 НА ТЕЛЕФОНЕ (БЕЗ ПРАВИЛЬНОГО ОТВЕТА)
   if (st.round === 1) {
     const act = st.r1.active;
     const overview = document.getElementById('p-r1-topics-overview');
-    const ansBox = document.getElementById('p-r1-answer-reveal');
     const imgEl = document.getElementById('p-r1-image');
     const btn = document.getElementById('btn-player-buzz');
     const mainTxt = document.getElementById('buzz-main-text');
@@ -1976,7 +2049,6 @@ function renderPlayerState() {
       document.getElementById('p-r1-points').textContent = '';
       document.getElementById('p-r1-question').textContent = 'Ведущий выбирает вопрос на игровом табло...';
       imgEl.classList.add('hidden');
-      ansBox.classList.add('hidden');
       overview.classList.remove('hidden');
 
       document.getElementById('p-r1-topics-list').innerHTML = st.r1.topics.map(t => {
@@ -2002,13 +2074,6 @@ function renderPlayerState() {
         imgEl.classList.remove('hidden');
       } else {
         imgEl.classList.add('hidden');
-      }
-
-      if (act.answer) {
-        document.getElementById('p-r1-answer-text').textContent = act.answer;
-        ansBox.classList.remove('hidden');
-      } else {
-        ansBox.classList.add('hidden');
       }
 
       const iAmWrong = act.wrongTeams && act.wrongTeams.includes(playerSession.playerId);
@@ -2042,7 +2107,7 @@ function renderPlayerState() {
     }
   }
 
-  // РАУНД 2 НА ТЕЛЕФОНЕ
+  // РАУНД 2 НА ТЕЛЕФОНЕ (БЕЗ ПРАВИЛЬНОГО ОТВЕТА)
   else if (st.round === 2) {
     const r2 = st.r2;
     const key = `${r2.index}`;
@@ -2058,7 +2123,7 @@ function renderPlayerState() {
     document.getElementById('p-r2-topic').textContent = `Тема: ${r2.topic}`;
     const betBox = document.getElementById('p-r2-bet-box');
     const ansBox = document.getElementById('p-r2-answer-box');
-    const revBox = document.getElementById('p-r2-answer-reveal');
+    const waitBox = document.getElementById('p-r2-wait-box');
     const imgEl = document.getElementById('p-r2-image');
 
     const maxBet = myScore > 100 ? myScore : 200;
@@ -2075,9 +2140,9 @@ function renderPlayerState() {
       imgEl.classList.add('hidden');
       betBox.classList.remove('hidden');
       ansBox.classList.add('hidden');
-      revBox.classList.add('hidden');
+      waitBox.classList.add('hidden');
     } else {
-      document.getElementById('p-r2-phase').textContent = r2.phase === 'answering' ? 'Этап 2: Ответ' : 'Итог вопроса';
+      document.getElementById('p-r2-phase').textContent = r2.phase === 'answering' ? 'Этап 2: Ответ' : 'Проверка ответов';
       document.getElementById('p-r2-question').textContent = r2.q || '';
       if (r2.image) {
         imgEl.src = r2.image;
@@ -2087,13 +2152,7 @@ function renderPlayerState() {
       }
       betBox.classList.add('hidden');
       ansBox.classList.toggle('hidden', r2.phase !== 'answering');
-
-      if (r2.phase === 'revealed' && r2.answer) {
-        document.getElementById('p-r2-answer-text').textContent = r2.answer;
-        revBox.classList.remove('hidden');
-      } else {
-        revBox.classList.add('hidden');
-      }
+      waitBox.classList.toggle('hidden', r2.phase !== 'revealed');
     }
   }
 
