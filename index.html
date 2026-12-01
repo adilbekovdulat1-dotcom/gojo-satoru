@@ -625,9 +625,7 @@ const DEFAULT_PACK = {
   round4: {
     title: "Финал: Инцидент в исключительной экономической зоне",
     q: "В исключительной экономической зоне (150 миль от берега) государства А береговая охрана остановила и арестовала научно-исследовательское судно государства Б, обвинив его в незаконной разведке нефти без разрешения. Государство Б заявляет, что судно просто шло транзитом, а задержание нарушает свободу судоходства, и требует немедленно отпустить экипаж. Как разрешить конфликт строго по нормам международного права?",
-    criteria: "1) Правовой режим ИЭЗ (до 200 миль: свобода судоходства сохраняется для всех, но любые исследования/разведка ресурсов требуют согласия прибрежного государства — ст. 56 и 58 UNCLOS) — до 300 б.
-2) Механизм незамедлительного освобождения судна и экипажа под разумный залог / финансовое обеспечение (ст. 73 и 292 UNCLOS) — до 300 б.
-3) Мирные способы урегулирования спора: переговоры или обращение в Международный трибунал по морскому праву (ITLOS в Гамбурге) / арбитраж — до 400 б.",
+    criteria: "1) Правовой режим ИЭЗ (до 200 миль: свобода судоходства сохраняется для всех, но любые исследования/разведка ресурсов требуют согласия прибрежного государства — ст. 56 и 58 UNCLOS) — до 300 б.\n2) Механизм незамедлительного освобождения судна и экипажа под разумный залог / финансовое обеспечение (ст. 73 и 292 UNCLOS) — до 300 б.\n3) Мирные способы урегулирования спора: переговоры или обращение в Международный трибунал по морскому праву (ITLOS в Гамбурге) / арбитраж — до 400 б.",
     image: ""
   }
 };
@@ -635,7 +633,13 @@ const DEFAULT_PACK = {
 // ============================================================================
 // СОСТОЯНИЕ ПРИЛОЖЕНИЯ
 // ============================================================================
-let pack = JSON.parse(localStorage.getItem('svoya_igra_pack_v4')) || JSON.parse(JSON.stringify(DEFAULT_PACK));
+let pack = null;
+try {
+  pack = JSON.parse(localStorage.getItem('svoya_igra_pack_v4'));
+} catch (e) {}
+if (!pack || !pack.round1 || !pack.round2 || !pack.round3 || !pack.round4) {
+  pack = JSON.parse(JSON.stringify(DEFAULT_PACK));
+}
 
 let role = null; // 'host' | 'player'
 let peer = null;
@@ -1188,7 +1192,7 @@ function r1Judge(isCorrect) {
     if (hostState.teams[pid]) hostState.teams[pid].score -= ar.points;
     ar.wrongTeams.push(pid);
     ar.buzzedBy = null;
-    ar.buzzOpen = true; // автоматически открываем для остальных
+    ar.buzzOpen = true;
     playBeep(240, 0.25);
     renderHostTeams();
     renderR1ModalState();
@@ -1907,7 +1911,6 @@ function renderPlayerState() {
   const st = latestPublicState;
   if (!st) return;
 
-  // Счёт и лидерборд
   const me = st.teams.find(t => t.id === playerSession.playerId);
   const myScore = me ? me.score : 0;
   document.getElementById('p-score').textContent = myScore;
@@ -2186,7 +2189,6 @@ function selectR3Left(item) {
 function selectR3Right(rightItem) {
   if (latestPublicState && latestPublicState.r3.finished) return;
   if (!pR3SelectedLeft) return alert('Сначала нажмите на карточку в левом столбце!');
-  // Удаляем старую привязку к этому правому элементу, если была
   for (const k in pR3Pairs) {
     if (pR3Pairs[k] === rightItem) delete pR3Pairs[k];
   }
