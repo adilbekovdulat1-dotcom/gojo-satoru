@@ -507,6 +507,7 @@
             Комната <span id="player-display-room">----</span>
           </span>
           <span id="player-conn-dot" class="w-2 h-2 rounded-full bg-emerald-400" title="Подключено к ведущему"></span>
+          <span id="player-conn-text" class="text-[11px] font-semibold text-emerald-300">Онлайн</span>
         </div>
         <h2 id="player-display-name" class="font-display font-extrabold text-xl text-white truncate mt-1">Команда</h2>
       </div>
@@ -515,6 +516,12 @@
         <span id="player-display-score" class="font-display font-black text-2xl text-amber-400">0</span>
       </div>
     </header>
+
+    <!-- Баннер автопереподключения при сворачивании браузера -->
+    <div id="player-reconnect-banner" class="hidden mt-2 px-3.5 py-2 rounded-xl bg-amber-500/20 border border-amber-400/60 text-amber-200 text-xs font-semibold flex items-center justify-center gap-2">
+      <i class="fa-solid fa-rotate fa-spin text-amber-400"></i>
+      <span>Восстановление связи с ведущим...</span>
+    </div>
 
     <!-- Информация о текущем вопросе на экране телефона -->
     <div id="player-question-info" class="text-center px-2 py-2">
@@ -571,18 +578,23 @@
     <footer class="pt-2 pb-1 flex items-center justify-between text-xs text-blue-300/60">
       <span>Нажимайте сразу после сигнала</span>
       <button id="btn-player-leave" class="text-rose-300 hover:text-rose-200 font-semibold py-1.5 px-3 rounded-lg bg-rose-950/40 cursor-pointer">
-        Выйти из игры
+        Выйти из комнаты
       </button>
     </footer>
   </section>
 
   <!-- ===================================================================== -->
-  <!-- ЛОГИКА ПРИЛОЖЕНИЯ (PEERJS P2P + LOCAL FALLBACK + WEB AUDIO)           -->
+  <!-- ЛОГИКА ПРИЛОЖЕНИЯ (PEERJS P2P + АВТОРЕКОННЕКТ + WAKE LOCK)             -->
   <!-- ===================================================================== -->
   <script>
     (function () {
       const POINT_VALUES = [100, 200, 300, 400, 500];
       const PEER_PREFIX = 'svoya-igra-host-';
+      const STORAGE_KEYS = {
+        THEMES: 'svoya_igra_p2p_themes_v2',
+        PLAYER_SESSION: 'svoya_igra_player_session_v2',
+        HOST_SESSION: 'svoya_igra_host_session_v2'
+      };
 
       // --- 1. Звуковые эффекты через Web Audio API (без внешних файлов) ---
       let audioCtx = null;
@@ -616,6 +628,29 @@
         playTone(220, 'sawtooth', 0.45, 0.2);
       }
 
+      // --- 1.1 Screen Wake Lock API (блокировка засыпания экрана телефона и ноутбука) ---
+      let wakeLockSentinel = null;
+      async function requestScreenWakeLock() {
+        try {
+          if ('wakeLock' in navigator && document.visibilityState === 'visible') {
+            if (wakeLockSentinel && !wakeLockSentinel.released) return;
+            wakeLockSentinel = await navigator.wakeLock.request('screen');
+            wakeLockSentinel.addEventListener('release', () => {
+              wakeLockSentinel = null;
+            });
+          }
+        } catch (e) {
+          // Игнорируем, если батарея разряжена или браузер запретил Wake Lock
+        }
+      }
+
+      function releaseScreenWakeLock() {
+        if (wakeLockSentinel) {
+          try { wakeLockSentinel.release(); } catch (e) {}
+          wakeLockSentinel = null;
+        }
+      }
+
       // --- 2. Шаблоны тем и вопросов ---
       function createEmptyTemplate() {
         return Array.from({ length: 5 }, (_, tIdx) => ({
@@ -647,7 +682,7 @@
 
       function loadSavedThemes() {
         try {
-          const raw = localStorage.getItem('svoya_igra_p2p_themes_v1');
+          const raw = localStorage.getItem(STORAGE_KEYS.THEMES);
           if (raw) {
             const parsed = JSON.parse(raw);
             if (Array.isArray(parsed) && parsed.length > 0) return parsed;
@@ -658,11 +693,12 @@
 
       function saveThemesLocally() {
         try {
-          localStorage.setItem('svoya_igra_p2p_themes_v1', JSON.stringify(state.themes));
+          localStorage.setItem(STORAGE_KEYS.THEMES, JSON.stringify(state.themes));
         } catch (e) {}
+        if (state.role === 'host') saveHostSessionState();
       }
 
-      // --- 3. Глобальное состояние ---
+      // --- 3. Глобальное состояние и сохранение сессий ---
       const state = {
         role: null, // 'host' | 'player'
         roomCode: null,
@@ -686,13 +722,70 @@
         },
         hostTab: 'board',
         showAnswerInModal: false,
+        lastBuzzerOpenState: false,
         timer: {
           duration: 20,
           remaining: 20,
           running: false,
           intervalId: null
+        },
+        heartbeat: {
+          pingInterval: null,
+          reconnectTimeout: null,
+          lastPongAt: 0,
+          isReconnecting: false
         }
       };
+
+      function savePlayerSession(sessionObj) {
+        try {
+          localStorage.setItem(STORAGE_KEYS.PLAYER_SESSION, JSON.stringify(sessionObj));
+        } catch (e) {}
+      }
+
+      function loadPlayerSession() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEYS.PLAYER_SESSION);
+          return raw ? JSON.parse(raw) : null;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function clearPlayerSession() {
+        try {
+          localStorage.removeItem(STORAGE_KEYS.PLAYER_SESSION);
+        } catch (e) {}
+      }
+
+      function saveHostSessionState() {
+        if (state.role !== 'host' || !state.roomCode) return;
+        try {
+          const snapshot = {
+            roomCode: state.roomCode,
+            themes: state.themes,
+            players: state.players,
+            finalRound: state.finalRound,
+            updatedAt: Date.now()
+          };
+          localStorage.setItem(STORAGE_KEYS.HOST_SESSION, JSON.stringify(snapshot));
+        } catch (e) {}
+      }
+
+      function loadHostSessionState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEYS.HOST_SESSION);
+          return raw ? JSON.parse(raw) : null;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function clearHostSessionState() {
+        try {
+          localStorage.removeItem(STORAGE_KEYS.HOST_SESSION);
+        } catch (e) {}
+      }
 
       // --- 4. Вспомогательные функции UI ---
       function showToast(message, type = 'info') {
@@ -734,8 +827,45 @@
         return Math.floor(1000 + Math.random() * 9000).toString();
       }
 
+      function setPlayerConnectionUI(status) {
+        const dot = document.getElementById('player-conn-dot');
+        const text = document.getElementById('player-conn-text');
+        const banner = document.getElementById('player-reconnect-banner');
+        if (!dot || !text || !banner) return;
+
+        if (status === 'connected') {
+          dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+          text.textContent = 'Онлайн';
+          text.className = 'text-[11px] font-semibold text-emerald-300';
+          banner.classList.add('hidden');
+        } else if (status === 'reconnecting') {
+          dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-ping';
+          text.textContent = 'Реконнект...';
+          text.className = 'text-[11px] font-semibold text-amber-300';
+          banner.classList.remove('hidden');
+        } else {
+          dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+          text.textContent = 'Офлайн';
+          text.className = 'text-[11px] font-semibold text-rose-300';
+          banner.classList.remove('hidden');
+        }
+      }
+
       // --- 5. PEERJS P2P СЕТЬ (ВЕДУЩИЙ) ---
+      function stopPlayerHeartbeat() {
+        if (state.heartbeat.pingInterval) {
+          clearInterval(state.heartbeat.pingInterval);
+          state.heartbeat.pingInterval = null;
+        }
+        if (state.heartbeat.reconnectTimeout) {
+          clearTimeout(state.heartbeat.reconnectTimeout);
+          state.heartbeat.reconnectTimeout = null;
+        }
+        state.heartbeat.isReconnecting = false;
+      }
+
       function destroyPeer() {
+        stopPlayerHeartbeat();
         if (state.peer) {
           try { state.peer.destroy(); } catch (e) {}
           state.peer = null;
@@ -744,11 +874,12 @@
         state.playerConn = null;
       }
 
-      function initHostPeer(retries = 0) {
+      function initHostPeer(preferredCode = null, retries = 0) {
         destroyPeer();
-        const code = generateRoomCode();
+        const code = preferredCode || generateRoomCode();
         state.roomCode = code;
         document.getElementById('host-room-code').textContent = code;
+        saveHostSessionState();
 
         const statusDot = document.getElementById('host-p2p-dot');
         const statusText = document.getElementById('host-p2p-status');
@@ -768,7 +899,6 @@
         });
         state.peer = peer;
 
-        // Таймаут на случай если сигнальный сервер недоступен — интерфейс не блокируется
         const fallbackTimer = setTimeout(() => {
           if (!peer.open) {
             statusDot.className = 'w-2 h-2 rounded-full bg-amber-400';
@@ -780,52 +910,83 @@
           clearTimeout(fallbackTimer);
           statusDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
           statusText.textContent = 'Онлайн P2P активен';
-          showToast(`Комната ${code} готова! Игроки могут подключаться с телефонов.`, 'success');
+          saveHostSessionState();
+          if (retries === 0 && !preferredCode) {
+            showToast(`Комната ${code} готова! Игроки могут подключаться с телефонов.`, 'success');
+          }
         });
 
         peer.on('connection', (conn) => {
           setupHostDataConnection(conn);
         });
 
+        peer.on('disconnected', () => {
+          if (state.role === 'host' && state.peer && !state.peer.destroyed) {
+            statusDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+            statusText.textContent = 'Восстановление P2P...';
+            try { state.peer.reconnect(); } catch (e) {}
+          }
+        });
+
         peer.on('error', (err) => {
           clearTimeout(fallbackTimer);
           if (err.type === 'unavailable-id' && retries < 5) {
-            // Код занят — автоматически пробуем новый 4-значный код
-            initHostPeer(retries + 1);
+            // Если сохранённый ID ещё не освободился после перезагрузки — пробуем через 1.5 сек или берём новый код
+            if (preferredCode && retries < 2) {
+              setTimeout(() => initHostPeer(preferredCode, retries + 1), 1500);
+            } else {
+              initHostPeer(null, retries + 1);
+            }
             return;
           }
           statusDot.className = 'w-2 h-2 rounded-full bg-amber-400';
           statusText.textContent = 'Локальный режим';
-          showToast('Сигнальный сервер недоступен. Доступен локальный режим без телефонов.', 'warning');
         });
       }
 
       function setupHostDataConnection(conn) {
         conn.on('open', () => {
-          // Сразу отправляем текущее состояние комнаты
           conn.send(buildSyncPayload());
         });
 
         conn.on('data', (msg) => {
           if (!msg || typeof msg !== 'object') return;
 
+          if (msg.type === 'PING') {
+            if (conn.open) {
+              try { conn.send({ type: 'PONG', ts: msg.ts }); } catch (e) {}
+            }
+            return;
+          }
+
           if (msg.type === 'JOIN') {
             const pid = msg.playerId || conn.peer;
             const cleanName = (msg.name || 'Команда').trim().slice(0, 28);
+
+            // Закрываем старое зависшее соединение этого же игрока при реконнекте
+            const oldConn = state.hostConns[pid];
+            if (oldConn && oldConn !== conn) {
+              try { oldConn.close(); } catch (e) {}
+            }
+
             state.hostConns[pid] = conn;
             conn._playerId = pid;
 
-            const prevScore = state.players[pid] ? state.players[pid].score : 0;
+            const isReconnect = Boolean(state.players[pid]);
+            const prevScore = isReconnect ? state.players[pid].score : 0;
             state.players[pid] = {
               name: cleanName,
               score: prevScore,
               online: true
             };
 
+            saveHostSessionState();
             renderHostScoreboard();
             renderFinalPanel();
             broadcastStateToPlayers();
-            showToast(`Подключилась команда «${cleanName}»`, 'info');
+            if (!isReconnect) {
+              showToast(`Подключилась команда «${cleanName}»`, 'info');
+            }
           }
 
           if (msg.type === 'BUZZ') {
@@ -835,7 +996,6 @@
             const blocked = new Set(aq.blockedPlayers || []);
             if (blocked.has(pid)) return;
 
-            // Записываем нажатие и сразу блокируем приём ответов для остальных
             if (!aq.buzzes[pid]) {
               aq.buzzes[pid] = {
                 name: state.players[pid]?.name || msg.name || 'Команда',
@@ -860,6 +1020,7 @@
               answer: String(msg.answer || '').trim() || '—',
               judged: null
             };
+            saveHostSessionState();
             renderFinalPanel();
             broadcastStateToPlayers();
             showToast(`Команда «${state.players[pid]?.name || 'Игрок'}» отправила финальный ответ`, 'info');
@@ -868,9 +1029,11 @@
 
         conn.on('close', () => {
           const pid = conn._playerId;
-          if (pid && state.players[pid]) {
+          // Помечаем офлайн только если это текущее активное соединение игрока
+          if (pid && state.hostConns[pid] === conn && state.players[pid]) {
             state.players[pid].online = false;
             delete state.hostConns[pid];
+            saveHostSessionState();
             renderHostScoreboard();
           }
         });
@@ -908,21 +1071,32 @@
       }
 
       // --- 6. ЛОГИКА ВЕДУЩЕГО (HOST UI) ---
-      function startHostSession(openEditorFirst = false) {
+      function startHostSession(openEditorFirst = false, restoredSnapshot = null) {
         state.role = 'host';
-        state.players = {};
         state.activeQuestion = null;
         state.gamePhase = 'BOARD';
 
+        if (restoredSnapshot) {
+          state.themes = Array.isArray(restoredSnapshot.themes) ? restoredSnapshot.themes : loadSavedThemes();
+          state.players = restoredSnapshot.players || {};
+          Object.values(state.players).forEach((p) => { p.online = false; });
+          if (restoredSnapshot.finalRound) {
+            state.finalRound = { ...state.finalRound, ...restoredSnapshot.finalRound };
+          }
+        } else {
+          state.players = {};
+        }
+
         switchView('host');
         setHostTab(openEditorFirst ? 'editor' : 'board');
+        requestScreenWakeLock();
 
         renderGameBoard();
         renderEditor();
         renderHostScoreboard();
         renderFinalPanel();
 
-        initHostPeer(0);
+        initHostPeer(restoredSnapshot ? restoredSnapshot.roomCode : null, 0);
       }
 
       function setHostTab(tab) {
@@ -1165,6 +1339,7 @@
             const delta = Number(e.currentTarget.dataset.delta);
             if (state.players[pid]) {
               state.players[pid].score = (state.players[pid].score || 0) + delta;
+              saveHostSessionState();
               renderHostScoreboard();
               broadcastStateToPlayers();
             }
@@ -1182,6 +1357,7 @@
               delete state.hostConns[pid];
             }
             delete state.players[pid];
+            saveHostSessionState();
             renderHostScoreboard();
             broadcastStateToPlayers();
           });
@@ -1418,6 +1594,7 @@
             if (!sub || !state.players[pid]) return;
             sub.judged = ok;
             state.players[pid].score = (state.players[pid].score || 0) + (ok ? sub.wager : -sub.wager);
+            saveHostSessionState();
             renderHostScoreboard();
             renderFinalPanel();
             broadcastStateToPlayers();
@@ -1425,17 +1602,220 @@
         });
       }
 
-      // --- 9. PEERJS P2P СЕТЬ И ЭКРАН ИГРОКА (SMARTPHONE) ---
-      function joinAsPlayer(code, name) {
+      // --- 9. PEERJS P2P СЕТЬ, HEARTBEAT И АВТОРЕКОННЕКТ ИГРОКА ---
+      function startPlayerHeartbeat() {
+        stopPlayerHeartbeat();
+        state.heartbeat.lastPongAt = Date.now();
+
+        state.heartbeat.pingInterval = setInterval(() => {
+          if (state.role !== 'player') {
+            stopPlayerHeartbeat();
+            return;
+          }
+          const conn = state.playerConn;
+          if (!conn || !conn.open) {
+            triggerPlayerAutoReconnect();
+            return;
+          }
+          // Если ответ PONG не приходил дольше 6 секунд — считаем соединение зависшим после сворачивания
+          if (Date.now() - state.heartbeat.lastPongAt > 6500) {
+            triggerPlayerAutoReconnect();
+            return;
+          }
+          try {
+            conn.send({ type: 'PING', ts: Date.now() });
+          } catch (e) {
+            triggerPlayerAutoReconnect();
+          }
+        }, 3000);
+      }
+
+      function triggerPlayerAutoReconnect() {
+        if (state.role !== 'player' || !state.roomCode || !state.playerName || !state.playerId) return;
+        if (state.heartbeat.isReconnecting) return;
+
+        state.heartbeat.isReconnecting = true;
+        setPlayerConnectionUI('reconnecting');
+
+        if (state.heartbeat.reconnectTimeout) {
+          clearTimeout(state.heartbeat.reconnectTimeout);
+        }
+
+        // Закрываем старый канал связи
+        if (state.playerConn) {
+          try { state.playerConn.close(); } catch (e) {}
+          state.playerConn = null;
+        }
+
+        const attemptReconnect = () => {
+          if (state.role !== 'player') return;
+
+          // Если сам Peer закрыт или отключён от сигнального сервера — пересоздаём его
+          if (!state.peer || state.peer.destroyed) {
+            connectPlayerPeer(true);
+            return;
+          }
+
+          if (state.peer.disconnected) {
+            try { state.peer.reconnect(); } catch (e) {}
+          }
+
+          if (state.peer.open) {
+            openConnectionToHost(true);
+          } else {
+            state.heartbeat.reconnectTimeout = setTimeout(() => {
+              state.heartbeat.isReconnecting = false;
+              triggerPlayerAutoReconnect();
+            }, 2000);
+          }
+        };
+
+        state.heartbeat.reconnectTimeout = setTimeout(attemptReconnect, 600);
+      }
+
+      function connectPlayerPeer(isAutoReconnect = false) {
+        if (state.peer) {
+          try { state.peer.destroy(); } catch (e) {}
+          state.peer = null;
+        }
+
+        const joinBtn = document.getElementById('btn-join-game');
+        if (!isAutoReconnect) {
+          joinBtn.disabled = true;
+          joinBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Подключение к комнате...';
+        }
+
+        const peer = new Peer();
+        state.peer = peer;
+
+        const connectTimeout = setTimeout(() => {
+          if (!state.playerConn || !state.playerConn.open) {
+            if (!isAutoReconnect) {
+              joinBtn.disabled = false;
+              joinBtn.innerHTML = '<i class="fa-solid fa-right-to-bracket"></i> Войти в игру';
+              showToast(`Комната ${state.roomCode} не отвечает. Проверьте код на ноутбуке ведущего.`, 'error');
+              destroyPeer();
+              state.role = null;
+            } else {
+              state.heartbeat.isReconnecting = false;
+              state.heartbeat.reconnectTimeout = setTimeout(() => triggerPlayerAutoReconnect(), 2000);
+            }
+          }
+        }, 8000);
+
+        peer.on('open', () => {
+          openConnectionToHost(isAutoReconnect, connectTimeout);
+        });
+
+        peer.on('disconnected', () => {
+          if (state.role === 'player') {
+            triggerPlayerAutoReconnect();
+          }
+        });
+
+        peer.on('error', () => {
+          clearTimeout(connectTimeout);
+          if (!isAutoReconnect) {
+            joinBtn.disabled = false;
+            joinBtn.innerHTML = '<i class="fa-solid fa-right-to-bracket"></i> Войти в игру';
+            showToast(`Не удалось найти комнату ${state.roomCode}. Проверьте 4-значный код.`, 'error');
+            destroyPeer();
+            state.role = null;
+          } else {
+            state.heartbeat.isReconnecting = false;
+            state.heartbeat.reconnectTimeout = setTimeout(() => triggerPlayerAutoReconnect(), 2000);
+          }
+        });
+      }
+
+      function openConnectionToHost(isAutoReconnect = false, connectTimeout = null) {
+        if (!state.peer || state.peer.destroyed) return;
+        const joinBtn = document.getElementById('btn-join-game');
+
+        const conn = state.peer.connect(`${PEER_PREFIX}${state.roomCode}`, { reliable: true });
+        state.playerConn = conn;
+
+        conn.on('open', () => {
+          if (connectTimeout) clearTimeout(connectTimeout);
+          state.heartbeat.isReconnecting = false;
+          state.heartbeat.lastPongAt = Date.now();
+
+          joinBtn.disabled = false;
+          joinBtn.innerHTML = '<i class="fa-solid fa-right-to-bracket"></i> Войти в игру';
+
+          // Отправляем JOIN с сохранённым playerId — очки команды на стороне ведущего сохранятся!
+          conn.send({
+            type: 'JOIN',
+            playerId: state.playerId,
+            name: state.playerName
+          });
+
+          savePlayerSession({
+            roomCode: state.roomCode,
+            teamName: state.playerName,
+            playerId: state.playerId
+          });
+
+          document.getElementById('player-display-room').textContent = state.roomCode;
+          document.getElementById('player-display-name').textContent = state.playerName;
+          setPlayerConnectionUI('connected');
+          switchView('player');
+          requestScreenWakeLock();
+          startPlayerHeartbeat();
+
+          if (!isAutoReconnect) {
+            showToast('Вы подключились к игре!', 'success');
+          }
+        });
+
+        conn.on('data', (msg) => {
+          if (!msg || typeof msg !== 'object') return;
+          state.heartbeat.lastPongAt = Date.now();
+
+          if (msg.type === 'PONG') {
+            setPlayerConnectionUI('connected');
+            return;
+          }
+          if (msg.type === 'KICKED') {
+            showToast('Ведущий отключил вашу команду', 'warning');
+            leavePlayerMode();
+            return;
+          }
+          if (msg.type === 'STATE_SYNC') {
+            setPlayerConnectionUI('connected');
+            state.gamePhase = msg.gamePhase || 'BOARD';
+            state.players = msg.players || {};
+            state.activeQuestion = msg.activeQuestion || null;
+            if (msg.finalRound) {
+              state.finalRound = { ...state.finalRound, ...msg.finalRound };
+            }
+            renderPlayerScreen();
+          }
+        });
+
+        conn.on('close', () => {
+          if (state.role === 'player' && state.playerConn === conn) {
+            triggerPlayerAutoReconnect();
+          }
+        });
+
+        conn.on('error', () => {
+          if (state.role === 'player' && state.playerConn === conn) {
+            triggerPlayerAutoReconnect();
+          }
+        });
+      }
+
+      function joinAsPlayer(code, name, existingPlayerId = null, isAutoRestore = false) {
         const cleanCode = code.trim();
         const cleanName = name.trim();
 
         if (!/^\d{4}$/.test(cleanCode)) {
-          showToast('Введите корректный 4-значный код комнаты', 'error');
+          if (!isAutoRestore) showToast('Введите корректный 4-значный код комнаты', 'error');
           return;
         }
         if (!cleanName) {
-          showToast('Введите название команды или ваше имя', 'error');
+          if (!isAutoRestore) showToast('Введите название команды или ваше имя', 'error');
           return;
         }
         if (typeof Peer === 'undefined') {
@@ -1443,88 +1823,21 @@
           return;
         }
 
-        const joinBtn = document.getElementById('btn-join-game');
-        joinBtn.disabled = true;
-        joinBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Подключение к комнате...';
-
         destroyPeer();
-        const pid = `player_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+        const pid = existingPlayerId || `player_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
         state.role = 'player';
         state.roomCode = cleanCode;
         state.playerId = pid;
         state.playerName = cleanName;
 
-        const peer = new Peer();
-        state.peer = peer;
+        if (isAutoRestore) {
+          document.getElementById('player-display-room').textContent = cleanCode;
+          document.getElementById('player-display-name').textContent = cleanName;
+          setPlayerConnectionUI('reconnecting');
+          switchView('player');
+        }
 
-        const connectTimeout = setTimeout(() => {
-          if (!state.playerConn || !state.playerConn.open) {
-            joinBtn.disabled = false;
-            joinBtn.innerHTML = '<i class="fa-solid fa-right-to-bracket"></i> Войти в игру';
-            showToast(`Комната ${cleanCode} не отвечает. Проверьте код на ноутбуке ведущего.`, 'error');
-            destroyPeer();
-          }
-        }, 9000);
-
-        peer.on('open', () => {
-          const conn = peer.connect(`${PEER_PREFIX}${cleanCode}`, { reliable: true });
-          state.playerConn = conn;
-
-          conn.on('open', () => {
-            clearTimeout(connectTimeout);
-            joinBtn.disabled = false;
-            joinBtn.innerHTML = '<i class="fa-solid fa-right-to-bracket"></i> Войти в игру';
-
-            conn.send({
-              type: 'JOIN',
-              playerId: pid,
-              name: cleanName
-            });
-
-            document.getElementById('player-display-room').textContent = cleanCode;
-            document.getElementById('player-display-name').textContent = cleanName;
-            switchView('player');
-            showToast('Вы подключились к игре!', 'success');
-
-            // Просим экран не гаснуть во время игры
-            if ('wakeLock' in navigator) {
-              navigator.wakeLock.request('screen').catch(() => {});
-            }
-          });
-
-          conn.on('data', (msg) => {
-            if (!msg || typeof msg !== 'object') return;
-            if (msg.type === 'KICKED') {
-              showToast('Ведущий отключил вашу команду', 'warning');
-              leavePlayerMode();
-              return;
-            }
-            if (msg.type === 'STATE_SYNC') {
-              state.gamePhase = msg.gamePhase || 'BOARD';
-              state.players = msg.players || {};
-              state.activeQuestion = msg.activeQuestion || null;
-              if (msg.finalRound) {
-                state.finalRound = { ...state.finalRound, ...msg.finalRound };
-              }
-              renderPlayerScreen();
-            }
-          });
-
-          conn.on('close', () => {
-            if (state.role === 'player') {
-              document.getElementById('player-conn-dot').className = 'w-2 h-2 rounded-full bg-rose-500';
-              showToast('Соединение с ведущим прервано', 'error');
-            }
-          });
-        });
-
-        peer.on('error', () => {
-          clearTimeout(connectTimeout);
-          joinBtn.disabled = false;
-          joinBtn.innerHTML = '<i class="fa-solid fa-right-to-bracket"></i> Войти в игру';
-          showToast(`Не удалось найти комнату ${cleanCode}. Проверьте 4-значный код.`, 'error');
-          destroyPeer();
-        });
+        connectPlayerPeer(isAutoRestore);
       }
 
       let lastSubmittedFinal = false;
@@ -1542,6 +1855,7 @@
 
         // Режим Финального раунда
         if (state.finalRound && state.finalRound.active) {
+          state.lastBuzzerOpenState = false;
           buzzerWrap.classList.add('hidden');
           finalWrap.classList.remove('hidden');
           subtitle.textContent = 'Финальный раунд викторины';
@@ -1579,6 +1893,7 @@
         const subText = document.getElementById('buzzer-sub-text');
 
         if (!aq) {
+          state.lastBuzzerOpenState = false;
           subtitle.textContent = 'Ожидание выбора вопроса на главном табло';
           btn.disabled = true;
           btn.className = 'w-full h-full max-h-[380px] rounded-3xl flex flex-col items-center justify-center p-6 text-center transition-all duration-150 border-4 bg-slate-900/90 border-slate-700 text-slate-400 cursor-not-allowed shadow-2xl';
@@ -1594,6 +1909,7 @@
         const buzzes = getSortedBuzzes(aq);
 
         if (blocked.has(state.playerId)) {
+          state.lastBuzzerOpenState = false;
           btn.disabled = true;
           btn.className = 'w-full h-full max-h-[380px] rounded-3xl flex flex-col items-center justify-center p-6 text-center transition-all duration-150 border-4 bg-rose-950/70 border-rose-800 text-rose-300 cursor-not-allowed shadow-2xl';
           icon.className = 'fa-solid fa-ban text-5xl sm:text-6xl mb-4';
@@ -1603,6 +1919,7 @@
         }
 
         if (buzzes.length > 0) {
+          state.lastBuzzerOpenState = false;
           const winner = buzzes[0];
           btn.disabled = true;
 
@@ -1621,12 +1938,17 @@
         }
 
         if (aq.buzzerOpen) {
+          if (!state.lastBuzzerOpenState && navigator.vibrate) {
+            navigator.vibrate(120);
+          }
+          state.lastBuzzerOpenState = true;
           btn.disabled = false;
           btn.className = 'w-full h-full max-h-[380px] rounded-3xl flex flex-col items-center justify-center p-6 text-center transition-all duration-100 border-4 bg-gradient-to-b from-emerald-400 to-emerald-600 active:scale-95 border-emerald-200 text-slate-950 cursor-pointer buzzer-active-anim';
           icon.className = 'fa-solid fa-bolt text-6xl sm:text-7xl mb-4';
-          mainText.textContent = 'ОТВЕЧАТЬ!';
-          subText.textContent = 'Жмите как можно быстрее!';
+          mainText.textContent = 'ЖМИ!';
+          subText.textContent = 'Приём ответов открыт — жмите быстрее!';
         } else {
+          state.lastBuzzerOpenState = false;
           btn.disabled = true;
           btn.className = 'w-full h-full max-h-[380px] rounded-3xl flex flex-col items-center justify-center p-6 text-center transition-all duration-150 border-4 bg-blue-950/90 border-blue-700/70 text-blue-200 cursor-not-allowed shadow-2xl';
           icon.className = 'fa-solid fa-ear-listen text-5xl sm:text-6xl mb-4 text-amber-400';
@@ -1637,7 +1959,13 @@
 
       function handlePlayerBuzz() {
         const aq = state.activeQuestion;
-        if (!aq || !aq.buzzerOpen || !state.playerConn || !state.playerConn.open) return;
+        if (!aq || !aq.buzzerOpen) return;
+
+        // Если связь кратковременно уснула перед самым нажатием — запускаем реконнект
+        if (!state.playerConn || !state.playerConn.open) {
+          triggerPlayerAutoReconnect();
+          return;
+        }
 
         if (navigator.vibrate) {
           navigator.vibrate([80, 40, 120]);
@@ -1655,31 +1983,74 @@
             clientTime: Date.now()
           });
         } catch (err) {
-          console.error(err);
+          triggerPlayerAutoReconnect();
         }
       }
 
       function leavePlayerMode() {
+        clearPlayerSession();
+        releaseScreenWakeLock();
         destroyPeer();
         state.role = null;
         state.roomCode = null;
+        state.playerId = null;
+        state.playerName = null;
         switchView('landing');
       }
 
-      // --- 10. ОБРАБОТЧИКИ СОБЫТИЙ ---
-      document.getElementById('btn-create-host').addEventListener('click', () => startHostSession(false));
-      document.getElementById('btn-open-offline-editor').addEventListener('click', () => startHostSession(true));
+      // --- 10. АВТОМАТИЧЕСКОЕ ВОССТАНОВЛЕНИЕ ПРИ ВОЗВРАТЕ ВО ВКЛАДКУ (VISIBILITY / FOCUS) ---
+      function handleAppResume() {
+        if (document.visibilityState && document.visibilityState !== 'visible') return;
+
+        // Повторно активируем Wake Lock, так как браузер сбрасывает его при сворачивании
+        if (state.role === 'player' || state.role === 'host') {
+          requestScreenWakeLock();
+        }
+
+        if (state.role === 'player') {
+          const connDead = !state.playerConn || !state.playerConn.open;
+          const peerDead = !state.peer || state.peer.destroyed || state.peer.disconnected;
+          const pingStale = Date.now() - state.heartbeat.lastPongAt > 4500;
+          if (connDead || peerDead || pingStale) {
+            triggerPlayerAutoReconnect();
+          }
+        } else if (state.role === 'host') {
+          if (state.peer && state.peer.disconnected && !state.peer.destroyed) {
+            try { state.peer.reconnect(); } catch (e) {}
+          } else if (!state.peer || state.peer.destroyed) {
+            initHostPeer(state.roomCode, 0);
+          }
+        }
+      }
+
+      document.addEventListener('visibilitychange', handleAppResume);
+      window.addEventListener('focus', handleAppResume);
+      window.addEventListener('pageshow', handleAppResume);
+
+      // --- 11. ОБРАБОТЧИКИ СОБЫТИЙ ---
+      document.getElementById('btn-create-host').addEventListener('click', () => {
+        clearHostSessionState();
+        startHostSession(false, null);
+      });
+      document.getElementById('btn-open-offline-editor').addEventListener('click', () => {
+        clearHostSessionState();
+        startHostSession(true, null);
+      });
 
       document.getElementById('form-player-join').addEventListener('submit', (e) => {
         e.preventDefault();
-        joinAsPlayer(
-          document.getElementById('input-room-code').value,
-          document.getElementById('input-player-name').value
-        );
+        const code = document.getElementById('input-room-code').value.trim();
+        const name = document.getElementById('input-player-name').value.trim();
+        const saved = loadPlayerSession();
+        // Если игрок перезаходит в ту же комнату под тем же именем — переиспользуем playerId, чтобы не дублировать команду
+        const reuseId = (saved && saved.roomCode === code && saved.teamName === name) ? saved.playerId : null;
+        joinAsPlayer(code, name, reuseId, false);
       });
 
       document.getElementById('btn-host-exit').addEventListener('click', () => {
         pauseTimer();
+        clearHostSessionState();
+        releaseScreenWakeLock();
         destroyPeer();
         state.role = null;
         switchView('landing');
@@ -1712,6 +2083,7 @@
           score: 0,
           online: true
         };
+        saveHostSessionState();
         renderHostScoreboard();
         renderFinalPanel();
         broadcastStateToPlayers();
@@ -1828,6 +2200,7 @@
           if (state.players[winnerId]) {
             state.players[winnerId].score = (state.players[winnerId].score || 0) + aq.points;
           }
+          saveHostSessionState();
           showToast(`+${aq.points} баллов для «${buzzes[0].name}»!`, 'success');
         }
         renderHostScoreboard();
@@ -1843,6 +2216,7 @@
           if (state.players[wrongId]) {
             state.players[wrongId].score = (state.players[wrongId].score || 0) - aq.points;
           }
+          saveHostSessionState();
           aq.blockedPlayers = [...(aq.blockedPlayers || []), wrongId];
           aq.buzzes = {};
           aq.buzzerOpen = true;
@@ -1866,6 +2240,7 @@
         state.finalRound.submissions = {};
         state.gamePhase = 'FINAL_ROUND';
 
+        saveHostSessionState();
         document.getElementById('btn-final-open-submissions').classList.add('hidden');
         document.getElementById('btn-final-lock-submissions').classList.remove('hidden');
         renderFinalPanel();
@@ -1876,6 +2251,7 @@
       document.getElementById('btn-final-lock-submissions').addEventListener('click', () => {
         state.finalRound.accepting = false;
         state.finalRound.revealed = true;
+        saveHostSessionState();
         document.getElementById('btn-final-lock-submissions').classList.add('hidden');
         document.getElementById('btn-final-open-submissions').classList.remove('hidden');
         renderFinalPanel();
@@ -1888,6 +2264,7 @@
         state.finalRound.revealed = false;
         state.finalRound.submissions = {};
         state.gamePhase = 'BOARD';
+        saveHostSessionState();
         document.getElementById('btn-final-lock-submissions').classList.add('hidden');
         document.getElementById('btn-final-open-submissions').classList.remove('hidden');
         renderFinalPanel();
@@ -1896,7 +2273,11 @@
 
       document.getElementById('form-player-final').addEventListener('submit', (e) => {
         e.preventDefault();
-        if (!state.playerConn || !state.playerConn.open) return;
+        if (!state.playerConn || !state.playerConn.open) {
+          triggerPlayerAutoReconnect();
+          showToast('Восстанавливаем связь, повторите отправку через секунду...', 'warning');
+          return;
+        }
         const wager = Number(document.getElementById('input-player-wager').value) || 0;
         const answer = document.getElementById('input-player-final-answer').value.trim();
         lastSubmittedFinal = true;
@@ -1949,16 +2330,42 @@
       document.getElementById('btn-player-buzzer').addEventListener('click', handlePlayerBuzz);
       document.getElementById('btn-player-leave').addEventListener('click', leavePlayerMode);
 
-      // Автозаполнение кода комнаты из URL (?room=1234)
-      function checkUrlParams() {
+      // --- 12. ИНИЦИАЛИЗАЦИЯ ПРИ ЗАГРУЗКЕ (URL + АВТОВОССТАНОВЛЕНИЕ СЕССИИ) ---
+      function initAppOnLoad() {
         const params = new URLSearchParams(window.location.search);
         const roomParam = params.get('room');
+        const savedPlayer = loadPlayerSession();
+        const savedHost = loadHostSessionState();
+
+        // Если в ссылке явно указан другой ?room=XXXX — подставляем его в форму входа
         if (roomParam && /^\d{4}$/.test(roomParam)) {
           document.getElementById('input-room-code').value = roomParam;
+          if (savedPlayer && savedPlayer.roomCode === roomParam) {
+            joinAsPlayer(savedPlayer.roomCode, savedPlayer.teamName, savedPlayer.playerId, true);
+            return;
+          }
+          if (savedPlayer && savedPlayer.teamName) {
+            document.getElementById('input-player-name').value = savedPlayer.teamName;
+          }
+          return;
+        }
+
+        // Если у игрока была активная сессия в localStorage — автоматически возвращаем его в комнату
+        if (savedPlayer && savedPlayer.roomCode && savedPlayer.teamName && savedPlayer.playerId) {
+          document.getElementById('input-room-code').value = savedPlayer.roomCode;
+          document.getElementById('input-player-name').value = savedPlayer.teamName;
+          joinAsPlayer(savedPlayer.roomCode, savedPlayer.teamName, savedPlayer.playerId, true);
+          return;
+        }
+
+        // Если у ведущего была активная комната менее 4 часов назад — восстанавливаем её
+        if (savedHost && savedHost.roomCode && (Date.now() - (savedHost.updatedAt || 0) < 4 * 3600 * 1000)) {
+          startHostSession(false, savedHost);
+          showToast(`Сессия ведущего (комната ${savedHost.roomCode}) восстановлена`, 'info');
         }
       }
 
-      window.addEventListener('DOMContentLoaded', checkUrlParams);
+      window.addEventListener('DOMContentLoaded', initAppOnLoad);
     })();
   </script>
 </body>
