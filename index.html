@@ -787,7 +787,18 @@ function startHost() {
 
 function initHostPeer() {
   const peerId = 'svoya-igra-host-' + hostState.roomCode;
-  peer = new Peer(peerId, { debug: 1 });
+  const PEER_CONFIG = {
+  debug: 1,
+  config: {
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+      { urls: 'stun:stun2.l.google.com:19302' },
+      { urls: 'stun:global.stun.twilio.com:3478' }
+    ]
+  }
+};
+peer = new Peer(peerId, PEER_CONFIG);
 
   peer.on('open', () => {
     document.getElementById('host-conn-dot').className = 'w-2.5 h-2.5 rounded-full bg-emerald-500';
@@ -837,6 +848,7 @@ function handleHostMessage(conn, msg) {
     }
     saveHostState();
     renderHostTeams();
+    try { conn.send({ type: 'STATE', state: buildPublicState() }); } catch (e) {}
     broadcastState();
   }
 
@@ -1805,6 +1817,8 @@ function joinGame() {
   document.getElementById('screen-start').classList.add('hidden');
   document.getElementById('screen-player').classList.remove('hidden');
   document.getElementById('p-team-name').textContent = playerSession.teamName;
+  document.getElementById('p-r1-topic').textContent = 'Подключение к комнате ' + code + '...';
+  document.getElementById('p-r1-question').textContent = 'Устанавливаем связь с экраном ведущего. Если это занимает больше 5 секунд — проверьте код комнаты.';
 
   connectPlayerPeer();
 }
@@ -1813,7 +1827,7 @@ function connectPlayerPeer() {
   if (peer) {
     try { peer.destroy(); } catch (e) {}
   }
-  peer = new Peer({ debug: 1 });
+  peer = new Peer(PEER_CONFIG);
 
   peer.on('open', () => {
     connectToHost();
@@ -1865,12 +1879,22 @@ function startPlayerHeartbeat() {
   if (heartbeatTimer) clearInterval(heartbeatTimer);
   heartbeatTimer = setInterval(() => {
     if (hostConn && hostConn.open) {
-      try { hostConn.send({ type: 'PING' }); } catch (e) {}
+      try {
+        if (!latestPublicState) {
+          hostConn.send({
+            type: 'JOIN',
+            playerId: playerSession.playerId,
+            teamName: playerSession.teamName
+          });
+        } else {
+          hostConn.send({ type: 'PING' });
+        }
+      } catch (e) {}
     } else {
       showReconnectBanner(true);
       reconnectPlayer();
     }
-  }, 3000);
+  }, 2000);
 }
 
 function scheduleReconnect() {
