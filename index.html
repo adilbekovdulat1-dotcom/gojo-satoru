@@ -3,9 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Своя Игра — Интерактивная викторина</title>
+  <title>Своя Игра — Интерактивная викторина (P2P)</title>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
+  <!-- PeerJS для прямого P2P соединения между ноутбуком и телефонами без бэкенда -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <!-- QRCode.js для локальной генерации QR-кода -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <!-- Google Fonts: Inter & Montserrat -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -46,10 +50,9 @@
       -webkit-tap-highlight-color: transparent;
     }
 
-    /* Эффект пульсации активной кнопки баззера */
     @keyframes buzzerPulse {
       0%, 100% {
-        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7), 0 15px 35px rgba(0, 0, 0, 0.5);
+        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.75), 0 15px 35px rgba(0, 0, 0, 0.5);
         transform: scale(1);
       }
       50% {
@@ -59,10 +62,9 @@
     }
 
     .buzzer-active-anim {
-      animation: buzzerPulse 1.6s infinite;
+      animation: buzzerPulse 1.5s infinite;
     }
 
-    /* Стилизация скроллбара для редактора */
     ::-webkit-scrollbar {
       width: 8px;
       height: 8px;
@@ -78,10 +80,16 @@
       background: #F59E0B;
     }
 
-    /* Запрет выделения текста на игровых кнопках */
     .no-select {
       user-select: none;
       -webkit-user-select: none;
+    }
+
+    /* Центрирование canvas внутри QRCode.js */
+    #qr-code-box img,
+    #qr-code-box canvas {
+      margin: 0 auto;
+      display: block;
     }
   </style>
 </head>
@@ -91,41 +99,38 @@
   <div id="toast-container" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
 
   <!-- ===================================================================== -->
-  <!-- 1. ЭКРАН ВЫБОРА РОЛИ (LANDING SCREEN)                                  -->
+  <!-- 1. ЭКРАН ВЫБОРА РОЛИ (LANDING SCREEN — СРАЗУ ИНТЕРАКТИВЕН)             -->
   <!-- ===================================================================== -->
   <section id="view-landing" class="min-h-screen flex flex-col justify-between p-4 sm:p-8 max-w-6xl mx-auto">
-    <!-- Шапка -->
-    <header class="flex items-center justify-between pt-2">
+    <header class="flex items-center justify-between pt-2 gap-3">
       <div class="flex items-center gap-3">
-        <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center text-slate-950 font-display font-black text-xl shadow-lg shadow-amber-500/20">
+        <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center text-slate-950 font-display font-black text-xl shadow-lg shadow-amber-500/20 shrink-0">
           СИ
         </div>
         <div>
           <span class="font-display font-extrabold text-xl tracking-wide text-white block leading-none">СВОЯ ИГРА</span>
-          <span class="text-xs text-blue-300 font-medium">Интерактивная система для семинаров</span>
+          <span class="text-xs text-blue-300 font-medium">P2P Викторина для семинаров (GitHub Pages)</span>
         </div>
       </div>
-      <div id="connection-badge" class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-900/80 border border-blue-800/60 text-xs font-medium text-blue-200">
-        <span id="connection-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-        <span id="connection-text">Подключение...</span>
+      <div id="connection-badge" class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-900/80 border border-emerald-600/50 text-xs font-medium text-emerald-300">
+        <span id="connection-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+        <span id="connection-text">Готово к запуску</span>
       </div>
     </header>
 
-    <!-- Центральный блок -->
     <main class="my-auto py-8">
       <div class="text-center max-w-2xl mx-auto mb-10">
         <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-xs font-semibold uppercase tracking-wider mb-4">
-          <i class="fa-solid fa-bolt"></i> Ноутбук + Смартфоны в реальном времени
+          <i class="fa-solid fa-wifi"></i> Прямое подключение без регистрации и ключей
         </div>
         <h1 class="font-display font-black text-3xl sm:text-5xl text-white tracking-tight mb-4 leading-tight">
           Интеллектуальная викторина с <span class="text-transparent bg-clip-text bg-gradient-to-r from-amber-300 to-amber-500">онлайн-баззерами</span>
         </h1>
         <p class="text-blue-200/80 text-sm sm:text-base leading-relaxed">
-          Ведущий открывает табло на ноутбуке или проекторе и заполняет свои темы, а участники подключаются с телефонов по 4-значному коду, чтобы отвечать на скорость.
+          Ведущий создаёт комнату на ноутбуке и получает 4-значный код и QR-ссылку. Игроки открывают этот же сайт со смартфонов и подключаются напрямую по коду комнаты.
         </p>
       </div>
 
-      <!-- Две карточки выбора роли -->
       <div class="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl mx-auto">
         <!-- Карточка Ведущего -->
         <div class="bg-jeopardy-900/90 backdrop-blur-md border border-blue-700/50 rounded-2xl p-6 sm:p-8 flex flex-col justify-between shadow-2xl hover:border-amber-400/60 transition-all group">
@@ -135,7 +140,7 @@
             </div>
             <h2 class="font-display font-extrabold text-2xl text-white mb-2">Создать игру (Ведущий)</h2>
             <p class="text-blue-200/75 text-sm leading-relaxed mb-6">
-              Для ноутбука или проектора. Создаёт комнату с кодом, открывает редактор пустых шаблонов тем и управляет приёмом ответов и баллами.
+              Для ноутбука или проектора. Генерирует код комнаты, QR-код для телефонов, табло с таймером, редактор тем и финальный раунд.
             </p>
           </div>
           <div class="space-y-3">
@@ -183,7 +188,7 @@
                 />
               </div>
               <button type="submit" id="btn-join-game" class="w-full py-3.5 px-5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-base shadow-lg shadow-emerald-500/20 transition-all flex items-center justify-center gap-2 cursor-pointer mt-2">
-                <i class="fa-solid fa-right-to-bracket"></i> Подключиться к игре
+                <i class="fa-solid fa-right-to-bracket"></i> Войти в игру
               </button>
             </form>
           </div>
@@ -191,9 +196,8 @@
       </div>
     </main>
 
-    <!-- Подвал -->
     <footer class="text-center text-xs text-blue-300/50 pb-2">
-      Тестовая платформа «Своя игра» • Шаблоны вопросов полностью настраиваются ведущим
+      Работает напрямую через WebRTC P2P • Не требует Firebase и платных серверов
     </footer>
   </section>
 
@@ -204,14 +208,17 @@
     <!-- Верхняя панель ведущего -->
     <header class="bg-jeopardy-950/90 border-b border-blue-800/60 px-4 sm:px-6 py-3 sticky top-0 z-30 backdrop-blur-md">
       <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-        <!-- Левая часть: выход и код комнаты -->
-        <div class="flex items-center gap-3 sm:gap-4">
+        <!-- Левая часть: выход, код комнаты, статус P2P -->
+        <div class="flex items-center gap-2.5 sm:gap-3">
           <button id="btn-host-exit" title="Выйти в меню" class="p-2.5 rounded-xl bg-blue-900/50 hover:bg-blue-800 text-blue-200 transition-colors cursor-pointer">
             <i class="fa-solid fa-arrow-left"></i>
           </button>
           <div class="flex items-center gap-3 bg-jeopardy-900 border border-amber-500/40 px-3.5 py-1.5 rounded-xl">
             <div>
-              <span class="text-[10px] uppercase tracking-wider text-amber-300/80 block font-bold">Код комнаты</span>
+              <div class="flex items-center gap-1.5">
+                <span id="host-p2p-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                <span id="host-p2p-status" class="text-[10px] uppercase tracking-wider text-amber-300/90 font-bold">Создание комнаты...</span>
+              </div>
               <span id="host-room-code" class="font-display font-black text-2xl sm:text-3xl text-amber-400 tracking-widest leading-none">----</span>
             </div>
             <button id="btn-show-qr" class="p-2 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 text-sm font-semibold flex items-center gap-1.5 transition-colors cursor-pointer" title="Показать QR-код для входа с телефона">
@@ -221,82 +228,84 @@
           </div>
         </div>
 
-        <!-- Центр: переключатель вкладок Табло / Редактор -->
-        <div class="flex items-center bg-jeopardy-900 p-1 rounded-xl border border-blue-800/60">
-          <button id="tab-host-board" class="px-4 py-2 rounded-lg text-sm font-bold bg-blue-600 text-white shadow transition-all cursor-pointer flex items-center gap-2">
+        <!-- Центр: переключатель вкладок Табло / Редактор / Финал -->
+        <div class="flex items-center bg-jeopardy-900 p-1 rounded-xl border border-blue-800/60 overflow-x-auto">
+          <button id="tab-host-board" class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold bg-blue-600 text-white shadow transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap">
             <i class="fa-solid fa-table-cells"></i> Игровое табло
           </button>
-          <button id="tab-host-editor" class="px-4 py-2 rounded-lg text-sm font-bold text-blue-300 hover:text-white transition-all cursor-pointer flex items-center gap-2">
-            <i class="fa-solid fa-pen-ruler"></i> Редактор тем и вопросов
+          <button id="tab-host-editor" class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold text-blue-300 hover:text-white transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap">
+            <i class="fa-solid fa-pen-ruler"></i> Редактор
+          </button>
+          <button id="tab-host-final" class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold text-blue-300 hover:text-white transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap">
+            <i class="fa-solid fa-crown text-amber-400"></i> Финал
           </button>
         </div>
 
-        <!-- Правая часть: сброс прогресса и счётчик игроков -->
-        <div class="flex items-center gap-2 sm:gap-3">
+        <!-- Правая часть: счётчик игроков и сброс табло -->
+        <div class="flex items-center gap-2">
           <div class="px-3 py-2 rounded-xl bg-blue-900/40 border border-blue-800/60 text-xs sm:text-sm font-semibold text-blue-200 flex items-center gap-2">
             <i class="fa-solid fa-users text-emerald-400"></i>
             <span>Команд: <strong id="host-players-count" class="text-white">0</strong></span>
           </div>
           <button id="btn-reset-board" class="px-3 py-2 rounded-xl bg-rose-950/70 hover:bg-rose-900/80 border border-rose-700/50 text-rose-200 text-xs sm:text-sm font-semibold transition-colors cursor-pointer" title="Сбросить сыгранные ячейки">
-            <i class="fa-solid fa-rotate-right sm:mr-1"></i><span class="hidden sm:inline">Сброс табло</span>
+            <i class="fa-solid fa-rotate-right sm:mr-1"></i><span class="hidden md:inline">Сброс</span>
           </button>
         </div>
       </div>
     </header>
 
     <!-- ВКЛАДКА А: ИГРОВОЕ ТАБЛО (BOARD) -->
-    <main id="host-panel-board" class="flex-grow flex flex-col justify-between max-w-7xl w-full mx-auto p-4 sm:p-6 gap-6">
+    <main id="host-panel-board" class="flex-grow flex flex-col justify-between max-w-7xl w-full mx-auto p-4 sm:p-6 gap-5">
       <!-- Подсказка если вопросы ещё пустые -->
       <div id="empty-board-banner" class="bg-amber-500/10 border border-amber-400/40 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div class="flex items-start sm:items-center gap-3">
           <i class="fa-solid fa-circle-info text-amber-400 text-xl mt-0.5 sm:mt-0"></i>
           <div>
             <p class="font-bold text-amber-200 text-sm sm:text-base">Сейчас загружены пустые шаблоны тем</p>
-            <p class="text-xs sm:text-sm text-amber-100/75">Вы уже можете протестировать подключение телефонов и баззеры на любой ячейке или заполнить свои вопросы в редакторе.</p>
+            <p class="text-xs sm:text-sm text-amber-100/75">Вы уже можете протестировать подключение телефонов и баззеры на любой ячейке или заполнить свои вопросы во вкладке «Редактор».</p>
           </div>
         </div>
-        <button id="btn-banner-open-editor" class="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs sm:text-sm whitespace-nowrap transition-colors cursor-pointer">
-          Заполнить темы
-        </button>
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="btn-banner-demo" class="px-3.5 py-2 rounded-xl bg-blue-800 hover:bg-blue-700 text-blue-100 font-bold text-xs sm:text-sm transition-colors cursor-pointer">
+            Демо-вопросы
+          </button>
+          <button id="btn-banner-open-editor" class="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs sm:text-sm transition-colors cursor-pointer">
+            Открыть редактор
+          </button>
+        </div>
       </div>
 
       <!-- Сетка тем и вопросов -->
-      <div id="game-board-grid" class="flex-grow flex flex-col gap-3 justify-center">
-        <!-- Генерируется динамически через JS -->
-      </div>
+      <div id="game-board-grid" class="flex-grow flex flex-col gap-3 justify-center"></div>
 
       <!-- Нижняя панель счёта подключённых команд -->
       <div class="bg-jeopardy-900/90 border border-blue-800/70 rounded-2xl p-4 shadow-xl">
-        <div class="flex items-center justify-between mb-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
           <h3 class="text-xs font-bold uppercase tracking-wider text-blue-300 flex items-center gap-2">
-            <i class="fa-solid fa-trophy text-amber-400"></i> Подключённые команды и счёт (можно менять вручную)
+            <i class="fa-solid fa-trophy text-amber-400"></i> Подключённые команды и счёт
           </h3>
-          <button id="btn-add-manual-team" class="text-xs px-2.5 py-1 rounded-lg bg-blue-800/60 hover:bg-blue-700 text-blue-200 font-medium transition-colors cursor-pointer">
+          <button id="btn-add-manual-team" class="text-xs px-3 py-1.5 rounded-lg bg-blue-800/60 hover:bg-blue-700 text-blue-200 font-semibold transition-colors cursor-pointer">
             + Добавить команду вручную
           </button>
         </div>
-        <div id="host-scoreboard" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <div class="col-span-full text-center py-4 text-sm text-blue-300/60 border border-dashed border-blue-800/60 rounded-xl">
-            Ожидание подключения участников... Попросите игроков ввести код <strong class="text-amber-400">----</strong> на телефонах.
-          </div>
-        </div>
+        <div id="host-scoreboard" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
       </div>
     </main>
 
-    <!-- ВКЛАДКА Б: РЕДАКТОР ТЕМ И ВОПРОСОВ (TEMPLATE EDITOR) -->
+    <!-- ВКЛАДКА Б: РЕДАКТОР ТЕМ И ВОПРОСОВ (EDITOR) -->
     <main id="host-panel-editor" class="hidden flex-grow max-w-6xl w-full mx-auto p-4 sm:p-6 space-y-6">
       <div class="bg-jeopardy-900/90 border border-blue-700/50 rounded-2xl p-5 sm:p-6 shadow-xl">
         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-blue-800/60">
           <div>
             <h2 class="font-display font-extrabold text-xl sm:text-2xl text-white">Конструктор тем и вопросов</h2>
-            <p class="text-sm text-blue-200/75 mt-1">Заполните названия тем, тексты вопросов и правильные ответы. Изменения сохраняются в браузере и синхронизируются с комнатой.</p>
+            <p class="text-sm text-blue-200/75 mt-1">Заполните названия тем, тексты вопросов и правильные ответы. Всё автоматически сохраняется в браузере.</p>
           </div>
           <div class="flex flex-wrap items-center gap-2.5">
             <button id="btn-editor-add-theme" class="px-3.5 py-2 rounded-xl bg-blue-700 hover:bg-blue-600 text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer">
               <i class="fa-solid fa-plus mr-1"></i> Добавить тему
             </button>
-            <button id="btn-editor-fill-demo" class="px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-300 text-xs sm:text-sm font-bold transition-colors cursor-pointer" title="Заполнить пустые поля тестовыми заглушками для проверки">
-              <i class="fa-solid fa-wand-magic-sparkles mr-1"></i> Заполнить заглушками
+            <button id="btn-editor-fill-demo" class="px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-300 text-xs sm:text-sm font-bold transition-colors cursor-pointer">
+              <i class="fa-solid fa-wand-magic-sparkles mr-1"></i> Заполнить демо-вопросами
             </button>
             <button id="btn-editor-clear-all" class="px-3.5 py-2 rounded-xl bg-rose-950/70 hover:bg-rose-900 border border-rose-700/50 text-rose-200 text-xs sm:text-sm font-bold transition-colors cursor-pointer">
               <i class="fa-solid fa-eraser mr-1"></i> Очистить всё
@@ -307,7 +316,7 @@
         <!-- Экспорт / Импорт JSON -->
         <div class="flex flex-wrap items-center justify-between gap-3 py-3.5 px-4 bg-jeopardy-950/70 rounded-xl mt-4 border border-blue-900/60">
           <span class="text-xs text-blue-300 font-medium">
-            <i class="fa-solid fa-file-code text-amber-400 mr-1.5"></i> Вы можете скачать свой пакет вопросов в файл JSON, чтобы загрузить его на занятии:
+            <i class="fa-solid fa-file-code text-amber-400 mr-1.5"></i> Сохраните пакет вопросов в файл JSON, чтобы перенести его на другой компьютер:
           </span>
           <div class="flex items-center gap-2">
             <button id="btn-export-json" class="px-3 py-1.5 rounded-lg bg-blue-900/70 hover:bg-blue-800 text-blue-100 text-xs font-semibold transition-colors cursor-pointer">
@@ -320,16 +329,58 @@
           </div>
         </div>
 
-        <!-- Список тем для редактирования -->
-        <div id="editor-themes-list" class="space-y-6 mt-6">
-          <!-- Генерируется через JS -->
-        </div>
+        <div id="editor-themes-list" class="space-y-6 mt-6"></div>
 
-        <!-- Кнопка сохранения и перехода к игре -->
         <div class="mt-8 pt-5 border-t border-blue-800/60 flex flex-col sm:flex-row items-center justify-end gap-3">
           <button id="btn-save-and-play" class="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-gradient-to-r from-emerald-400 to-emerald-500 hover:from-emerald-300 hover:to-emerald-400 text-slate-950 font-extrabold text-base shadow-lg shadow-emerald-500/20 transition-all cursor-pointer flex items-center justify-center gap-2">
             <i class="fa-solid fa-check-circle"></i> Сохранить и перейти к табло
           </button>
+        </div>
+      </div>
+    </main>
+
+    <!-- ВКЛАДКА В: ФИНАЛЬНЫЙ РАУНД (FINAL ROUND) -->
+    <main id="host-panel-final" class="hidden flex-grow max-w-5xl w-full mx-auto p-4 sm:p-6 space-y-6">
+      <div class="bg-jeopardy-900/90 border border-amber-500/40 rounded-2xl p-6 shadow-xl space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-blue-800/60 pb-4">
+          <div>
+            <span class="text-xs font-bold uppercase tracking-wider text-amber-400">Решающий этап</span>
+            <h2 class="font-display font-extrabold text-2xl text-white">Финальный раунд (Ставки и письменные ответы)</h2>
+          </div>
+          <button id="btn-final-reset" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer">
+            Сбросить финал
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-blue-300 mb-1.5">Тема финального раунда</label>
+            <input id="input-final-theme" type="text" placeholder="Например: Международные суды" class="w-full px-4 py-3 rounded-xl bg-jeopardy-950 border border-blue-700/60 focus:border-amber-400 focus:outline-none text-white font-bold" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-emerald-300 mb-1.5">Правильный ответ (виден только ведущему)</label>
+            <input id="input-final-answer" type="text" placeholder="Например: Гаага" class="w-full px-4 py-3 rounded-xl bg-jeopardy-950 border border-blue-700/60 focus:border-emerald-400 focus:outline-none text-emerald-200 font-semibold" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-blue-300 mb-1.5">Текст финального вопроса</label>
+          <textarea id="input-final-question" rows="3" placeholder="Введите финальный вопрос, который появится на экране..." class="w-full px-4 py-3 rounded-xl bg-jeopardy-950 border border-blue-700/60 focus:border-amber-400 focus:outline-none text-white text-base"></textarea>
+        </div>
+
+        <!-- Кнопки управления финалом -->
+        <div class="flex flex-wrap items-center gap-3 pt-2">
+          <button id="btn-final-open-submissions" class="px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm sm:text-base shadow-lg cursor-pointer flex items-center gap-2">
+            <i class="fa-solid fa-paper-plane"></i> Открыть ввод ставок и ответов на телефонах
+          </button>
+          <button id="btn-final-lock-submissions" class="hidden px-5 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm sm:text-base shadow-lg cursor-pointer flex items-center gap-2">
+            <i class="fa-solid fa-lock"></i> Завершить приём и показать ответы
+          </button>
+        </div>
+
+        <!-- Карточки ответов команд в финале -->
+        <div id="final-submissions-list" class="space-y-3 pt-4 border-t border-blue-800/60">
+          <p class="text-sm text-blue-300/70">Запустите финальный раунд, чтобы команды могли сделать ставку и отправить свой вариант ответа со смартфонов.</p>
         </div>
       </div>
     </main>
@@ -339,28 +390,39 @@
   <!-- 3. МОДАЛЬНОЕ ОКНО АКТИВНОГО ВОПРОСА (ДЛЯ ПРОЕКТОРА И ВЕДУЩЕГО)        -->
   <!-- ===================================================================== -->
   <div id="modal-active-question" class="hidden fixed inset-0 z-50 bg-jeopardy-950/95 backdrop-blur-lg flex flex-col justify-between p-4 sm:p-8 overflow-y-auto">
-    <!-- Шапка вопроса -->
+    <!-- Шапка вопроса + Таймер -->
     <div class="max-w-5xl w-full mx-auto flex flex-wrap items-center justify-between gap-3 border-b border-blue-800/60 pb-4">
-      <div class="flex items-center gap-3">
+      <div class="flex flex-wrap items-center gap-2.5">
         <span id="modal-q-theme" class="px-3.5 py-1.5 rounded-xl bg-blue-800/70 text-blue-100 font-bold text-sm sm:text-base">Тема</span>
         <span id="modal-q-points" class="px-4 py-1.5 rounded-xl bg-amber-500 text-slate-950 font-display font-black text-lg sm:text-xl">100</span>
         <span id="modal-q-special" class="hidden px-3 py-1.5 rounded-xl bg-purple-600/80 text-white font-bold text-xs sm:text-sm uppercase tracking-wider">Кот в мешке</span>
       </div>
-      <div class="flex items-center gap-3">
-        <!-- Таймер отсчёта -->
-        <div id="modal-timer-box" class="hidden items-center gap-2 px-4 py-1.5 rounded-xl bg-blue-950 border border-amber-400/50 text-amber-400 font-display font-black text-xl">
-          <i class="fa-solid fa-stopwatch text-base"></i>
-          <span id="modal-timer-value">20</span>с
-        </div>
-        <button id="btn-close-question" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold transition-colors cursor-pointer">
-          <i class="fa-solid fa-xmark mr-1"></i> Закрыть (без зачёта)
+
+      <!-- Блок таймера -->
+      <div class="flex items-center gap-2 bg-jeopardy-900 border border-blue-700/60 px-3 py-1.5 rounded-xl">
+        <i class="fa-solid fa-stopwatch text-amber-400"></i>
+        <span id="timer-display" class="font-display font-black text-xl text-white w-10 text-center">20</span>
+        <select id="timer-duration-select" class="bg-jeopardy-950 border border-blue-800 text-xs text-blue-200 rounded-lg px-1.5 py-1 focus:outline-none">
+          <option value="15">15с</option>
+          <option value="20" selected>20с</option>
+          <option value="30">30с</option>
+        </select>
+        <button id="btn-timer-toggle" class="px-2.5 py-1 rounded-lg bg-blue-700 hover:bg-blue-600 text-white text-xs font-bold cursor-pointer" title="Старт / Пауза таймера">
+          <i class="fa-solid fa-play"></i>
+        </button>
+        <button id="btn-timer-reset" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs cursor-pointer" title="Сброс таймера">
+          <i class="fa-solid fa-rotate-left"></i>
         </button>
       </div>
+
+      <button id="btn-close-question" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold transition-colors cursor-pointer">
+        <i class="fa-solid fa-xmark mr-1"></i> Закрыть
+      </button>
     </div>
 
-    <!-- Центр: Текст вопроса (крупно для проектора) + Скрытый ответ для ведущего -->
-    <div class="max-w-5xl w-full mx-auto my-auto py-6 text-center space-y-6">
-      <div class="bg-jeopardy-900/90 border-2 border-blue-600/50 rounded-3xl p-6 sm:p-12 shadow-2xl">
+    <!-- Центр: Текст вопроса + Скрытый ответ + Статус баззера -->
+    <div class="max-w-5xl w-full mx-auto my-auto py-5 text-center space-y-5">
+      <div class="bg-jeopardy-900/90 border-2 border-blue-600/50 rounded-3xl p-6 sm:p-10 shadow-2xl">
         <p id="modal-q-text" class="font-display font-bold text-2xl sm:text-4xl lg:text-5xl text-white leading-snug">
           Текст вопроса...
         </p>
@@ -378,30 +440,19 @@
       </div>
 
       <!-- Статус баззера и кто нажал первым -->
-      <div id="modal-buzzer-status-box" class="max-w-3xl mx-auto rounded-2xl p-5 border transition-all bg-slate-900/90 border-slate-700">
-        <!-- Заполняется динамически -->
-      </div>
+      <div id="modal-buzzer-status-box" class="max-w-3xl mx-auto rounded-2xl p-5 border transition-all bg-slate-900/90 border-slate-700"></div>
     </div>
 
     <!-- Нижняя панель управления ведущего -->
     <div class="max-w-5xl w-full mx-auto border-t border-blue-800/60 pt-4 flex flex-wrap items-center justify-center gap-3">
-      <div class="flex items-center gap-2">
-        <select id="select-timer-duration" class="px-3 py-3.5 rounded-xl bg-jeopardy-900 border border-blue-700 text-blue-100 font-bold text-sm focus:outline-none cursor-pointer" title="Время на нажатие кнопки">
-          <option value="15">15 сек</option>
-          <option value="20" selected>20 сек</option>
-          <option value="30">30 сек</option>
-          <option value="0">Без таймера</option>
-        </select>
-        <button id="btn-buzzer-open" class="px-6 py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-base shadow-lg shadow-emerald-500/25 transition-all cursor-pointer flex items-center gap-2">
-          <i class="fa-solid fa-bell"></i> Открыть приём ответов
-        </button>
-      </div>
+      <button id="btn-buzzer-open" class="px-6 py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-base shadow-lg shadow-emerald-500/25 transition-all cursor-pointer flex items-center gap-2">
+        <i class="fa-solid fa-bell"></i> Открыть приём ответов (на телефоны)
+      </button>
 
       <button id="btn-buzzer-lock" class="hidden px-5 py-3.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold text-base transition-all cursor-pointer flex items-center gap-2">
         <i class="fa-solid fa-lock"></i> Заблокировать кнопки
       </button>
 
-      <!-- Кнопки оценки ответа (появляются когда кто-то нажал) -->
       <div id="judge-controls" class="hidden flex flex-wrap items-center justify-center gap-3">
         <button id="btn-answer-correct" class="px-6 py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-base shadow-lg transition-all cursor-pointer flex items-center gap-2">
           <i class="fa-solid fa-check"></i> Верно (+<span class="pts-label">100</span>)
@@ -428,9 +479,7 @@
       <h3 class="font-display font-extrabold text-2xl text-white mb-2">Подключение с телефона</h3>
       <p class="text-sm text-blue-200/80 mb-5">Отсканируйте QR-код камерой смартфона или откройте ссылку и введите код комнаты:</p>
 
-      <div class="bg-white p-4 rounded-2xl inline-block mb-4 shadow-lg">
-        <img id="qr-image" src="" alt="QR код для подключения" class="w-48 h-48 mx-auto" />
-      </div>
+      <div id="qr-code-box" class="bg-white p-4 rounded-2xl inline-block mb-4 shadow-lg min-w-[212px] min-h-[212px] flex items-center justify-center"></div>
 
       <div class="bg-jeopardy-950 border border-amber-500/40 rounded-2xl py-3 px-4 mb-4">
         <span class="text-xs uppercase tracking-wider text-blue-300 block">Код комнаты</span>
@@ -457,6 +506,7 @@
           <span class="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-blue-800 text-blue-200">
             Комната <span id="player-display-room">----</span>
           </span>
+          <span id="player-conn-dot" class="w-2 h-2 rounded-full bg-emerald-400" title="Подключено к ведущему"></span>
         </div>
         <h2 id="player-display-name" class="font-display font-extrabold text-xl text-white truncate mt-1">Команда</h2>
       </div>
@@ -473,8 +523,8 @@
       </p>
     </div>
 
-    <!-- ГЛАВНАЯ КНОПКА БАЗЗЕРА -->
-    <div class="flex-grow flex items-center justify-center py-2">
+    <!-- ГЛАВНАЯ КНОПКА БАЗЗЕРА (ОБЫЧНЫЙ РАУНД) -->
+    <div id="player-buzzer-container" class="flex-grow flex items-center justify-center py-2">
       <button
         id="btn-player-buzzer"
         disabled
@@ -482,12 +532,39 @@
       >
         <i id="buzzer-icon" class="fa-solid fa-hourglass-half text-5xl sm:text-6xl mb-4"></i>
         <span id="buzzer-main-text" class="font-display font-black text-2xl sm:text-3xl uppercase tracking-wide leading-tight">
-          Ожидайте вопрос...
+          Ждите открытия приёма ответов...
         </span>
         <span id="buzzer-sub-text" class="text-xs sm:text-sm mt-3 opacity-85 max-w-xs">
           Кнопка загорится зелёным, когда ведущий откроет приём ответов
         </span>
       </button>
+    </div>
+
+    <!-- ФОРМА ФИНАЛЬНОГО РАУНДА НА ТЕЛЕФОНЕ -->
+    <div id="player-final-container" class="hidden flex-grow flex flex-col justify-center py-2">
+      <div class="bg-jeopardy-900/95 border-2 border-amber-400/60 rounded-3xl p-5 space-y-4 shadow-2xl">
+        <div class="text-center">
+          <span class="text-xs font-bold uppercase tracking-wider text-amber-400">Финальный раунд</span>
+          <h3 id="player-final-theme" class="font-display font-extrabold text-xl text-white mt-0.5">Тема финала</h3>
+        </div>
+        <form id="form-player-final" class="space-y-3.5">
+          <div>
+            <label class="block text-xs font-bold uppercase text-blue-300 mb-1">Ваша ставка (от 0 до <span id="player-max-wager">0</span>)</label>
+            <input id="input-player-wager" type="number" min="0" value="0" required class="w-full px-4 py-3 rounded-xl bg-jeopardy-950 border border-blue-700 text-white font-display font-bold text-lg focus:border-amber-400 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-blue-300 mb-1">Ваш письменный ответ</label>
+            <input id="input-player-final-answer" type="text" placeholder="Введите ответ..." required class="w-full px-4 py-3 rounded-xl bg-jeopardy-950 border border-blue-700 text-white font-medium text-base focus:border-emerald-400 focus:outline-none" />
+          </div>
+          <button type="submit" id="btn-submit-final" class="w-full py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-base shadow-lg cursor-pointer">
+            Отправить ставку и ответ
+          </button>
+        </form>
+        <div id="player-final-sent-msg" class="hidden text-center py-4 text-emerald-300 font-bold text-base">
+          <i class="fa-solid fa-circle-check text-3xl block mb-2"></i>
+          Ответ и ставка отправлены ведущему!
+        </div>
+      </div>
     </div>
 
     <!-- Нижняя панель выхода -->
@@ -500,1367 +577,1389 @@
   </section>
 
   <!-- ===================================================================== -->
-  <!-- FIREBASE & ЛОГИКА ПРИЛОЖЕНИЯ                                          -->
+  <!-- ЛОГИКА ПРИЛОЖЕНИЯ (PEERJS P2P + LOCAL FALLBACK + WEB AUDIO)           -->
   <!-- ===================================================================== -->
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import {
-      getFirestore,
-      doc,
-      setDoc,
-      getDoc,
-      updateDoc,
-      onSnapshot,
-      serverTimestamp
-    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+  <script>
+    (function () {
+      const POINT_VALUES = [100, 200, 300, 400, 500];
+      const PEER_PREFIX = 'svoya-igra-host-';
 
-    // --- 1. Инициализация Firebase и обязательная аутентификация (Rule 3) ---
-    let db = null;
-    let auth = null;
-    let currentUser = null;
-    let authReadyPromise = null;
-    const appId = typeof __app_id !== 'undefined' ? __app_id : 'svoya-igra-default';
-
-    function initBackend() {
-      const dot = document.getElementById('connection-dot');
-      const text = document.getElementById('connection-text');
-
-      authReadyPromise = (async () => {
+      // --- 1. Звуковые эффекты через Web Audio API (без внешних файлов) ---
+      let audioCtx = null;
+      function playTone(freq, type = 'sine', duration = 0.2, volume = 0.15) {
         try {
-          if (typeof __firebase_config === 'undefined' || !__firebase_config) {
-            throw new Error('Конфигурация среды недоступна');
+          if (!audioCtx) {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
           }
-          const firebaseConfig = JSON.parse(__firebase_config);
-          const app = initializeApp(firebaseConfig);
-          auth = getAuth(app);
-          db = getFirestore(app);
-
-          if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-            await signInWithCustomToken(auth, __initial_auth_token);
-          } else {
-            await signInAnonymously(auth);
-          }
-
-          await new Promise((resolve) => {
-            const unsub = onAuthStateChanged(auth, (user) => {
-              if (user) {
-                currentUser = user;
-                dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
-                text.textContent = 'Онлайн-сервер подключён';
-                unsub();
-                resolve(user);
-              }
-            });
-          });
-        } catch (err) {
-          console.error('Ошибка инициализации облачной базы:', err);
-          dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500';
-          text.textContent = 'Ошибка сети — обновите страницу';
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+          gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start();
+          osc.stop(audioCtx.currentTime + duration);
+        } catch (e) {
+          // Игнорируем ограничения автовоспроизведения звука
         }
-      })();
-
-      return authReadyPromise;
-    }
-
-    async function ensureAuthenticated() {
-      if (authReadyPromise) {
-        await authReadyPromise;
       }
-      return Boolean(db && currentUser);
-    }
 
-    // --- 2. Структура пустых шаблонов тем и вопросов ---
-    const POINT_VALUES = [100, 200, 300, 400, 500];
+      function playBuzzerChime() {
+        playTone(587.33, 'triangle', 0.15, 0.22); // D5
+        setTimeout(() => playTone(880, 'triangle', 0.3, 0.25), 90); // A5
+      }
 
-    function createEmptyTemplate() {
-      return Array.from({ length: 5 }, (_, tIdx) => ({
-        id: `theme_${Date.now()}_${tIdx}`,
-        title: `Тема ${tIdx + 1}`,
-        questions: POINT_VALUES.map((pts) => ({
-          points: pts,
+      function playTimerEndBeep() {
+        playTone(220, 'sawtooth', 0.45, 0.2);
+      }
+
+      // --- 2. Шаблоны тем и вопросов ---
+      function createEmptyTemplate() {
+        return Array.from({ length: 5 }, (_, tIdx) => ({
+          id: `theme_${Date.now()}_${tIdx}`,
+          title: `Тема ${tIdx + 1}`,
+          questions: POINT_VALUES.map((pts) => ({
+            points: pts,
+            question: '',
+            answer: '',
+            special: 'normal',
+            played: false
+          }))
+        }));
+      }
+
+      function createDemoFilledTemplate() {
+        return Array.from({ length: 5 }, (_, tIdx) => ({
+          id: `theme_demo_${tIdx}`,
+          title: `Тестовая тема №${tIdx + 1}`,
+          questions: POINT_VALUES.map((pts) => ({
+            points: pts,
+            question: `Тестовый вопрос на ${pts} баллов из «Темы №${tIdx + 1}». Нажмите «Открыть приём ответов», чтобы проверить кнопки на телефонах.`,
+            answer: `Правильный ответ (${pts} баллов)`,
+            special: pts === 400 && tIdx === 1 ? 'cat' : (pts === 500 && tIdx === 2 ? 'auction' : 'normal'),
+            played: false
+          }))
+        }));
+      }
+
+      function loadSavedThemes() {
+        try {
+          const raw = localStorage.getItem('svoya_igra_p2p_themes_v1');
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+          }
+        } catch (e) {}
+        return createEmptyTemplate();
+      }
+
+      function saveThemesLocally() {
+        try {
+          localStorage.setItem('svoya_igra_p2p_themes_v1', JSON.stringify(state.themes));
+        } catch (e) {}
+      }
+
+      // --- 3. Глобальное состояние ---
+      const state = {
+        role: null, // 'host' | 'player'
+        roomCode: null,
+        peer: null,
+        hostConns: {}, // { playerId: DataConnection }
+        playerConn: null,
+        playerId: null,
+        playerName: null,
+        themes: loadSavedThemes(),
+        players: {}, // { playerId: { name, score, online } }
+        gamePhase: 'BOARD', // 'WAITING' | 'BOARD' | 'QUESTION_READ' | 'BUZZER_OPEN' | 'BUZZER_LOCKED' | 'ANSWER_SHOWN' | 'FINAL_ROUND'
+        activeQuestion: null,
+        finalRound: {
+          active: false,
+          accepting: false,
+          revealed: false,
+          theme: '',
           question: '',
           answer: '',
-          special: 'normal', // normal | cat | auction
-          played: false
-        }))
-      }));
-    }
-
-    function createDemoFilledTemplate() {
-      return Array.from({ length: 5 }, (_, tIdx) => ({
-        id: `theme_demo_${tIdx}`,
-        title: `Тестовая тема №${tIdx + 1}`,
-        questions: POINT_VALUES.map((pts) => ({
-          points: pts,
-          question: `Тестовый вопрос на ${pts} баллов из «Темы №${tIdx + 1}». Нажмите «Открыть приём ответов», чтобы проверить кнопки на телефонах.`,
-          answer: `Тестовый ответ (${pts} баллов)`,
-          special: pts === 400 && tIdx === 1 ? 'cat' : (pts === 500 && tIdx === 2 ? 'auction' : 'normal'),
-          played: false
-        }))
-      }));
-    }
-
-    // --- 3. Глобальное состояние приложения ---
-    const state = {
-      role: null, // 'host' | 'player'
-      roomCode: null,
-      playerId: null,
-      playerName: null,
-      themes: loadSavedThemes(),
-      players: {}, // { playerId: { name, score, joinedAt } }
-      activeQuestion: null, // { themeIndex, questionIndex, buzzerOpen, buzzerOpenedAt, timerDuration, buzzes: { playerId: { name, clientTime } }, blockedPlayers: [] }
-      unsubscribeRoom: null,
-      hostTab: 'board', // 'board' | 'editor'
-      showAnswerInModal: false,
-      timerInterval: null
-    };
-
-    function loadSavedThemes() {
-      try {
-        const raw = localStorage.getItem('svoya_igra_themes_v1');
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+          submissions: {} // { playerId: { wager, answer, judged } }
+        },
+        hostTab: 'board',
+        showAnswerInModal: false,
+        timer: {
+          duration: 20,
+          remaining: 20,
+          running: false,
+          intervalId: null
         }
-      } catch (e) {
-        console.error(e);
-      }
-      return createEmptyTemplate();
-    }
-
-    function saveThemesLocally() {
-      try {
-        localStorage.setItem('svoya_igra_themes_v1', JSON.stringify(state.themes));
-      } catch (e) {
-        console.error(e);
-      }
-    }
-
-    // --- 4. Вспомогательные функции UI (Toast и переключение экранов) ---
-    function showToast(message, type = 'info') {
-      const container = document.getElementById('toast-container');
-      const toast = document.createElement('div');
-      const colors = {
-        info: 'bg-blue-900/95 border-blue-500 text-white',
-        success: 'bg-emerald-900/95 border-emerald-400 text-emerald-50',
-        warning: 'bg-amber-900/95 border-amber-400 text-amber-50',
-        error: 'bg-rose-900/95 border-rose-500 text-rose-50'
       };
-      toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-xl text-sm font-medium flex items-center justify-between gap-3 transition-all duration-300 ${colors[type] || colors.info}`;
-      toast.innerHTML = `<span>${message}</span>`;
-      container.appendChild(toast);
-      setTimeout(() => {
-        toast.style.opacity = '0';
-        toast.style.transform = 'translateY(-8px)';
-        setTimeout(() => toast.remove(), 300);
-      }, 3200);
-    }
 
-    function switchView(viewName) {
-      ['view-landing', 'view-host', 'view-player'].forEach((id) => {
-        document.getElementById(id).classList.add('hidden');
-      });
-      document.getElementById(`view-${viewName}`).classList.remove('hidden');
-    }
-
-    // Строгий путь Firestore согласно Rule 1: /artifacts/{appId}/public/data/rooms/room_{code}
-    function getRoomDocRef(code) {
-      return doc(db, 'artifacts', appId, 'public', 'data', 'rooms', `room_${code}`);
-    }
-
-    // --- 5. Синхронизация состояния комнаты (Host -> Firestore) ---
-    async function syncHostStateToCloud() {
-      saveThemesLocally();
-      const ready = await ensureAuthenticated();
-      if (!ready || !state.roomCode) return;
-
-      try {
-        const roomRef = getRoomDocRef(state.roomCode);
-        await setDoc(roomRef, {
-          roomCode: state.roomCode,
-          hostUid: currentUser.uid,
-          themes: state.themes,
-          players: state.players,
-          activeQuestion: state.activeQuestion,
-          updatedAt: serverTimestamp()
-        }, { merge: true });
-      } catch (err) {
-        console.error('Ошибка синхронизации комнаты:', err);
-        showToast('Ошибка сохранения состояния в облако', 'error');
+      // --- 4. Вспомогательные функции UI ---
+      function showToast(message, type = 'info') {
+        const container = document.getElementById('toast-container');
+        const toast = document.createElement('div');
+        const colors = {
+          info: 'bg-blue-900/95 border-blue-500 text-white',
+          success: 'bg-emerald-900/95 border-emerald-400 text-emerald-50',
+          warning: 'bg-amber-900/95 border-amber-400 text-amber-50',
+          error: 'bg-rose-900/95 border-rose-500 text-rose-50'
+        };
+        toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-xl text-sm font-medium flex items-center justify-between gap-3 transition-all duration-300 ${colors[type] || colors.info}`;
+        toast.innerHTML = `<span>${message}</span>`;
+        container.appendChild(toast);
+        setTimeout(() => {
+          toast.style.opacity = '0';
+          toast.style.transform = 'translateY(-8px)';
+          setTimeout(() => toast.remove(), 300);
+        }, 3200);
       }
-    }
 
-    // Подписка на обновления комнаты в реальном времени
-    async function subscribeToRoom(code) {
-      if (state.unsubscribeRoom) {
-        state.unsubscribeRoom();
-        state.unsubscribeRoom = null;
+      function switchView(viewName) {
+        ['view-landing', 'view-host', 'view-player'].forEach((id) => {
+          document.getElementById(id).classList.add('hidden');
+        });
+        document.getElementById(`view-${viewName}`).classList.remove('hidden');
       }
-      const ready = await ensureAuthenticated();
-      if (!ready) return;
 
-      const roomRef = getRoomDocRef(code);
-      state.unsubscribeRoom = onSnapshot(roomRef, async (snap) => {
-        if (!snap.exists()) {
-          if (state.role === 'player') {
-            showToast('Комната была закрыта ведущим', 'error');
-            leavePlayerMode();
-          }
+      function escapeHtml(str) {
+        if (!str) return '';
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function generateRoomCode() {
+        return Math.floor(1000 + Math.random() * 9000).toString();
+      }
+
+      // --- 5. PEERJS P2P СЕТЬ (ВЕДУЩИЙ) ---
+      function destroyPeer() {
+        if (state.peer) {
+          try { state.peer.destroy(); } catch (e) {}
+          state.peer = null;
+        }
+        state.hostConns = {};
+        state.playerConn = null;
+      }
+
+      function initHostPeer(retries = 0) {
+        destroyPeer();
+        const code = generateRoomCode();
+        state.roomCode = code;
+        document.getElementById('host-room-code').textContent = code;
+
+        const statusDot = document.getElementById('host-p2p-dot');
+        const statusText = document.getElementById('host-p2p-status');
+        statusDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+        statusText.textContent = 'Подключение к P2P...';
+
+        if (typeof Peer === 'undefined') {
+          statusDot.className = 'w-2 h-2 rounded-full bg-rose-400';
+          statusText.textContent = 'Локальный режим';
+          showToast('PeerJS не загрузился. Работает локальный режим на одном экране.', 'warning');
           return;
         }
-        const data = snap.data();
 
-        if (state.role === 'host') {
-          if (data.players) {
-            state.players = data.players;
+        const peerId = `${PEER_PREFIX}${code}`;
+        const peer = new Peer(peerId, {
+          debug: 1
+        });
+        state.peer = peer;
+
+        // Таймаут на случай если сигнальный сервер недоступен — интерфейс не блокируется
+        const fallbackTimer = setTimeout(() => {
+          if (!peer.open) {
+            statusDot.className = 'w-2 h-2 rounded-full bg-amber-400';
+            statusText.textContent = 'Локальный режим';
+          }
+        }, 7000);
+
+        peer.on('open', () => {
+          clearTimeout(fallbackTimer);
+          statusDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+          statusText.textContent = 'Онлайн P2P активен';
+          showToast(`Комната ${code} готова! Игроки могут подключаться с телефонов.`, 'success');
+        });
+
+        peer.on('connection', (conn) => {
+          setupHostDataConnection(conn);
+        });
+
+        peer.on('error', (err) => {
+          clearTimeout(fallbackTimer);
+          if (err.type === 'unavailable-id' && retries < 5) {
+            // Код занят — автоматически пробуем новый 4-значный код
+            initHostPeer(retries + 1);
+            return;
+          }
+          statusDot.className = 'w-2 h-2 rounded-full bg-amber-400';
+          statusText.textContent = 'Локальный режим';
+          showToast('Сигнальный сервер недоступен. Доступен локальный режим без телефонов.', 'warning');
+        });
+      }
+
+      function setupHostDataConnection(conn) {
+        conn.on('open', () => {
+          // Сразу отправляем текущее состояние комнаты
+          conn.send(buildSyncPayload());
+        });
+
+        conn.on('data', (msg) => {
+          if (!msg || typeof msg !== 'object') return;
+
+          if (msg.type === 'JOIN') {
+            const pid = msg.playerId || conn.peer;
+            const cleanName = (msg.name || 'Команда').trim().slice(0, 28);
+            state.hostConns[pid] = conn;
+            conn._playerId = pid;
+
+            const prevScore = state.players[pid] ? state.players[pid].score : 0;
+            state.players[pid] = {
+              name: cleanName,
+              score: prevScore,
+              online: true
+            };
+
+            renderHostScoreboard();
+            renderFinalPanel();
+            broadcastStateToPlayers();
+            showToast(`Подключилась команда «${cleanName}»`, 'info');
+          }
+
+          if (msg.type === 'BUZZ') {
+            const pid = msg.playerId || conn._playerId;
+            const aq = state.activeQuestion;
+            if (!aq || !aq.buzzerOpen) return;
+            const blocked = new Set(aq.blockedPlayers || []);
+            if (blocked.has(pid)) return;
+
+            // Записываем нажатие и сразу блокируем приём ответов для остальных
+            if (!aq.buzzes[pid]) {
+              aq.buzzes[pid] = {
+                name: state.players[pid]?.name || msg.name || 'Команда',
+                clientTime: msg.clientTime || Date.now()
+              };
+            }
+            aq.buzzerOpen = false;
+            state.gamePhase = 'BUZZER_LOCKED';
+            pauseTimer();
+            playBuzzerChime();
+            renderActiveQuestionModal();
+            broadcastStateToPlayers();
+          }
+
+          if (msg.type === 'FINAL_SUBMIT') {
+            const pid = msg.playerId || conn._playerId;
+            if (!state.finalRound.active || !state.finalRound.accepting) return;
+            const maxScore = Math.max(0, state.players[pid]?.score || 0);
+            const wager = Math.max(0, Math.min(maxScore, Number(msg.wager) || 0));
+            state.finalRound.submissions[pid] = {
+              wager,
+              answer: String(msg.answer || '').trim() || '—',
+              judged: null
+            };
+            renderFinalPanel();
+            broadcastStateToPlayers();
+            showToast(`Команда «${state.players[pid]?.name || 'Игрок'}» отправила финальный ответ`, 'info');
+          }
+        });
+
+        conn.on('close', () => {
+          const pid = conn._playerId;
+          if (pid && state.players[pid]) {
+            state.players[pid].online = false;
+            delete state.hostConns[pid];
             renderHostScoreboard();
           }
-          if (data.activeQuestion && state.activeQuestion) {
-            state.activeQuestion.buzzes = data.activeQuestion.buzzes || {};
-            const validBuzzes = getSortedBuzzes(state.activeQuestion);
-            // Как только первый игрок нажал кнопку — мгновенно блокируем приём ответов для остальных
-            if (validBuzzes.length > 0 && state.activeQuestion.buzzerOpen) {
-              state.activeQuestion.buzzerOpen = false;
-              stopHostTimer();
-              await updateDoc(roomRef, {
-                'activeQuestion.buzzerOpen': false
-              });
-            }
-            renderActiveQuestionModal();
-          }
-        } else if (state.role === 'player') {
-          state.themes = data.themes || [];
-          state.players = data.players || {};
-          state.activeQuestion = data.activeQuestion || null;
-          renderPlayerScreen();
-        }
-      }, (err) => {
-        console.error('Ошибка подписки на комнату:', err);
-        showToast('Потеряно соединение с комнатой', 'error');
-      });
-    }
-
-    // --- 6. ЛОГИКА ВЕДУЩЕГО (HOST) ---
-    function generateRoomCode() {
-      return Math.floor(1000 + Math.random() * 9000).toString();
-    }
-
-    async function startHostSession(openEditorFirst = false) {
-      const btnCreate = document.getElementById('btn-create-host');
-      const originalHtml = btnCreate.innerHTML;
-      btnCreate.disabled = true;
-      btnCreate.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Создание комнаты...';
-
-      const ready = await ensureAuthenticated();
-      btnCreate.disabled = false;
-      btnCreate.innerHTML = originalHtml;
-
-      if (!ready) {
-        showToast('Не удалось подключиться к серверу. Проверьте интернет и обновите страницу.', 'error');
-        return;
+        });
       }
 
-      // Генерируем уникальный 4-значный код комнаты
-      let code = generateRoomCode();
-      for (let attempt = 0; attempt < 5; attempt++) {
-        const existing = await getDoc(getRoomDocRef(code));
-        if (!existing.exists()) break;
-        code = generateRoomCode();
-      }
-
-      state.role = 'host';
-      state.roomCode = code;
-      state.players = {};
-      state.activeQuestion = null;
-
-      document.getElementById('host-room-code').textContent = state.roomCode;
-      switchView('host');
-      setHostTab(openEditorFirst ? 'editor' : 'board');
-
-      renderGameBoard();
-      renderEditor();
-      renderHostScoreboard();
-
-      await syncHostStateToCloud();
-      await subscribeToRoom(state.roomCode);
-
-      showToast(`Комната ${state.roomCode} создана! Игроки могут подключаться с телефонов.`, 'success');
-    }
-
-          onAuthStateChanged(auth, (user) => {
-            if (user) {
-              currentUser = user;
-              isFirebaseReady = true;
-              dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
-              text.textContent = 'Онлайн-синхронизация активна';
-            }
-          });
-        } else {
-          throw new Error('Локальный режим без облачной БД');
-        }
-      } catch (err) {
-        console.warn('Режим автономной работы (LocalStorage):', err.message);
-        isFirebaseReady = false;
-        dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400';
-        text.textContent = 'Локальный режим (одно устройство)';
-      }
-    }
-
-    // --- 2. Структура пустых шаблонов тем и вопросов ---
-    const POINT_VALUES = [100, 200, 300, 400, 500];
-
-    function createEmptyTemplate() {
-      return Array.from({ length: 5 }, (_, tIdx) => ({
-        id: `theme_${Date.now()}_${tIdx}`,
-        title: `Тема ${tIdx + 1}`,
-        questions: POINT_VALUES.map((pts) => ({
-          points: pts,
-          question: '',
-          answer: '',
-          special: 'normal', // normal | cat | auction
-          played: false
-        }))
-      }));
-    }
-
-    function createDemoFilledTemplate() {
-      return Array.from({ length: 5 }, (_, tIdx) => ({
-        id: `theme_demo_${tIdx}`,
-        title: `Тестовая тема №${tIdx + 1}`,
-        questions: POINT_VALUES.map((pts) => ({
-          points: pts,
-          question: `Тестовый вопрос на ${pts} баллов из «Темы №${tIdx + 1}». Нажмите «Открыть приём ответов», чтобы проверить кнопки на телефонах.`,
-          answer: `Тестовый ответ (${pts} баллов)`,
-          special: pts === 400 && tIdx === 1 ? 'cat' : (pts === 500 && tIdx === 2 ? 'auction' : 'normal'),
-          played: false
-        }))
-      }));
-    }
-
-    // --- 3. Глобальное состояние приложения ---
-    const state = {
-      role: null, // 'host' | 'player'
-      roomCode: null,
-      playerId: null,
-      playerName: null,
-      themes: loadSavedThemes(),
-      players: {}, // { playerId: { name, score, joinedAt } }
-      activeQuestion: null, // { themeIndex, questionIndex, buzzerOpen, buzzerOpenedAt, buzzes: { playerId: { name, clientTime } }, blockedPlayers: [] }
-      unsubscribeRoom: null,
-      hostTab: 'board', // 'board' | 'editor'
-      showAnswerInModal: false
-    };
-
-    function loadSavedThemes() {
-      try {
-        const raw = localStorage.getItem('svoya_igra_themes_v1');
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-        }
-      } catch (e) {
-        console.error(e);
-      }
-      return createEmptyTemplate();
-    }
-
-    function saveThemesLocally() {
-      try {
-        localStorage.setItem('svoya_igra_themes_v1', JSON.stringify(state.themes));
-      } catch (e) {
-        console.error(e);
-      }
-    }
-
-    // --- 4. Вспомогательные функции UI (Toast и переключение экранов) ---
-    function showToast(message, type = 'info') {
-      const container = document.getElementById('toast-container');
-      const toast = document.createElement('div');
-      const colors = {
-        info: 'bg-blue-900/95 border-blue-500 text-white',
-        success: 'bg-emerald-900/95 border-emerald-400 text-emerald-50',
-        warning: 'bg-amber-900/95 border-amber-400 text-amber-50',
-        error: 'bg-rose-900/95 border-rose-500 text-rose-50'
-      };
-      toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-xl text-sm font-medium flex items-center justify-between gap-3 transition-all duration-300 ${colors[type] || colors.info}`;
-      toast.innerHTML = `<span>${message}</span>`;
-      container.appendChild(toast);
-      setTimeout(() => {
-        toast.style.opacity = '0';
-        toast.style.transform = 'translateY(-8px)';
-        setTimeout(() => toast.remove(), 300);
-      }, 3200);
-    }
-
-    function switchView(viewName) {
-      ['view-landing', 'view-host', 'view-player'].forEach((id) => {
-        document.getElementById(id).classList.add('hidden');
-      });
-      document.getElementById(`view-${viewName}`).classList.remove('hidden');
-    }
-
-    function getRoomDocRef(code) {
-      return doc(db, 'artifacts', appId, 'public', 'data', 'rooms', `room_${code}`);
-    }
-
-    // --- 5. Синхронизация состояния комнаты (Host -> Firestore) ---
-    async function syncHostStateToCloud() {
-      saveThemesLocally();
-      if (!isFirebaseReady || !state.roomCode) return;
-      try {
-        const roomRef = getRoomDocRef(state.roomCode);
-        await setDoc(roomRef, {
-          roomCode: state.roomCode,
-          themes: state.themes,
+      function buildSyncPayload() {
+        return {
+          type: 'STATE_SYNC',
+          gamePhase: state.gamePhase,
           players: state.players,
-          activeQuestion: state.activeQuestion,
-          updatedAt: serverTimestamp()
-        }, { merge: true });
-      } catch (err) {
-        console.error('Ошибка синхронизации комнаты:', err);
-      }
-    }
-
-    // Подписка на обновления комнаты в реальном времени
-    function subscribeToRoom(code) {
-      if (state.unsubscribeRoom) {
-        state.unsubscribeRoom();
-        state.unsubscribeRoom = null;
-      }
-      if (!isFirebaseReady) return;
-
-      const roomRef = getRoomDocRef(code);
-      state.unsubscribeRoom = onSnapshot(roomRef, (snap) => {
-        if (!snap.exists()) {
-          if (state.role === 'player') {
-            showToast('Комната была закрыта ведущим', 'error');
-            leavePlayerMode();
+          activeQuestion: state.activeQuestion ? {
+            themeTitle: state.activeQuestion.themeTitle,
+            points: state.activeQuestion.points,
+            buzzerOpen: state.activeQuestion.buzzerOpen,
+            buzzes: state.activeQuestion.buzzes,
+            blockedPlayers: state.activeQuestion.blockedPlayers
+          } : null,
+          finalRound: {
+            active: state.finalRound.active,
+            accepting: state.finalRound.accepting,
+            revealed: state.finalRound.revealed,
+            theme: state.finalRound.theme,
+            submissions: state.finalRound.submissions
           }
-          return;
-        }
-        const data = snap.data();
-
-        if (state.role === 'host') {
-          // Ведущий получает новых игроков и нажатия баззера от игроков
-          if (data.players) {
-            state.players = data.players;
-            renderHostScoreboard();
-          }
-          if (data.activeQuestion && state.activeQuestion) {
-            state.activeQuestion.buzzes = data.activeQuestion.buzzes || {};
-            renderActiveQuestionModal();
-          }
-        } else if (state.role === 'player') {
-          state.themes = data.themes || [];
-          state.players = data.players || {};
-          state.activeQuestion = data.activeQuestion || null;
-          renderPlayerScreen();
-        }
-      }, (err) => {
-        console.error('Ошибка подписки на комнату:', err);
-      });
-    }
-
-    // --- 6. ЛОГИКА ВЕДУЩЕГО (HOST) ---
-    function generateRoomCode() {
-      return Math.floor(1000 + Math.random() * 9000).toString();
-    }
-
-    async function startHostSession(openEditorFirst = false) {
-      state.role = 'host';
-      state.roomCode = generateRoomCode();
-      state.players = {};
-      state.activeQuestion = null;
-
-      document.getElementById('host-room-code').textContent = state.roomCode;
-      switchView('host');
-      setHostTab(openEditorFirst ? 'editor' : 'board');
-
-      renderGameBoard();
-      renderEditor();
-      renderHostScoreboard();
-
-      await syncHostStateToCloud();
-      subscribeToRoom(state.roomCode);
-
-      if (isFirebaseReady) {
-        showToast(`Комната ${state.roomCode} создана! Игроки могут подключаться.`, 'success');
-      } else {
-        showToast(`Создана локальная комната ${state.roomCode}.`, 'warning');
+        };
       }
-    }
 
-    function setHostTab(tab) {
-      state.hostTab = tab;
-      const btnBoard = document.getElementById('tab-host-board');
-      const btnEditor = document.getElementById('tab-host-editor');
-      const panelBoard = document.getElementById('host-panel-board');
-      const panelEditor = document.getElementById('host-panel-editor');
+      function broadcastStateToPlayers() {
+        const payload = buildSyncPayload();
+        Object.values(state.hostConns).forEach((conn) => {
+          if (conn && conn.open) {
+            try { conn.send(payload); } catch (e) {}
+          }
+        });
+      }
 
-      if (tab === 'board') {
-        btnBoard.className = 'px-4 py-2 rounded-lg text-sm font-bold bg-blue-600 text-white shadow transition-all cursor-pointer flex items-center gap-2';
-        btnEditor.className = 'px-4 py-2 rounded-lg text-sm font-bold text-blue-300 hover:text-white transition-all cursor-pointer flex items-center gap-2';
-        panelBoard.classList.remove('hidden');
-        panelEditor.classList.add('hidden');
+      // --- 6. ЛОГИКА ВЕДУЩЕГО (HOST UI) ---
+      function startHostSession(openEditorFirst = false) {
+        state.role = 'host';
+        state.players = {};
+        state.activeQuestion = null;
+        state.gamePhase = 'BOARD';
+
+        switchView('host');
+        setHostTab(openEditorFirst ? 'editor' : 'board');
+
         renderGameBoard();
-      } else {
-        btnEditor.className = 'px-4 py-2 rounded-lg text-sm font-bold bg-blue-600 text-white shadow transition-all cursor-pointer flex items-center gap-2';
-        btnBoard.className = 'px-4 py-2 rounded-lg text-sm font-bold text-blue-300 hover:text-white transition-all cursor-pointer flex items-center gap-2';
-        panelEditor.classList.remove('hidden');
-        panelBoard.classList.add('hidden');
         renderEditor();
-      }
-    }
+        renderHostScoreboard();
+        renderFinalPanel();
 
-    // Проверка, все ли вопросы пустые
-    function checkAllQuestionsEmpty() {
-      return state.themes.every((t) => t.questions.every((q) => !q.question.trim()));
-    }
-
-    // Отрисовка игрового табло
-    function renderGameBoard() {
-      const grid = document.getElementById('game-board-grid');
-      const banner = document.getElementById('empty-board-banner');
-
-      if (checkAllQuestionsEmpty()) {
-        banner.classList.remove('hidden');
-      } else {
-        banner.classList.add('hidden');
+        initHostPeer(0);
       }
 
-      grid.innerHTML = '';
+      function setHostTab(tab) {
+        state.hostTab = tab;
+        const tabs = {
+          board: { btn: document.getElementById('tab-host-board'), panel: document.getElementById('host-panel-board') },
+          editor: { btn: document.getElementById('tab-host-editor'), panel: document.getElementById('host-panel-editor') },
+          final: { btn: document.getElementById('tab-host-final'), panel: document.getElementById('host-panel-final') }
+        };
 
-      state.themes.forEach((theme, tIdx) => {
-        const row = document.createElement('div');
-        row.className = 'grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-stretch bg-jeopardy-900/70 border border-blue-800/60 rounded-2xl p-2.5 shadow-md';
-
-        // Название темы (4 колонки на десктопе)
-        const themeCell = document.createElement('div');
-        themeCell.className = 'lg:col-span-4 bg-jeopardy-800/90 border border-blue-600/40 rounded-xl px-4 py-3 flex items-center justify-between';
-        themeCell.innerHTML = `
-          <span class="font-display font-extrabold text-base sm:text-lg text-white leading-snug">${escapeHtml(theme.title || `Тема ${tIdx + 1}`)}</span>
-          <span class="text-[11px] text-blue-300/60 font-semibold lg:hidden">Тема ${tIdx + 1}</span>
-        `;
-        row.appendChild(themeCell);
-
-        // 5 кнопок с баллами (8 колонок на десктопе)
-        const buttonsWrap = document.createElement('div');
-        buttonsWrap.className = 'lg:col-span-8 grid grid-cols-5 gap-2';
-
-        theme.questions.forEach((q, qIdx) => {
-          const btn = document.createElement('button');
-          const hasText = q.question && q.question.trim().length > 0;
-
-          if (q.played) {
-            btn.className = 'py-3.5 sm:py-4 rounded-xl bg-slate-900/50 border border-slate-800 text-slate-600 font-display font-bold text-lg sm:text-2xl cursor-pointer transition-all hover:border-slate-600';
-            btn.innerHTML = `<span class="line-through opacity-50">${q.points}</span>`;
-            btn.title = 'Вопрос уже сыгран (нажмите, чтобы открыть снова)';
+        Object.entries(tabs).forEach(([key, item]) => {
+          if (key === tab) {
+            item.btn.className = 'px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold bg-blue-600 text-white shadow transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap';
+            item.panel.classList.remove('hidden');
           } else {
-            btn.className = `py-3.5 sm:py-4 rounded-xl bg-gradient-to-b from-blue-700 to-blue-900 hover:from-amber-400 hover:to-amber-500 border ${hasText ? 'border-blue-400/50' : 'border-dashed border-blue-500/40'} text-amber-400 hover:text-slate-950 font-display font-black text-lg sm:text-2xl shadow-md transition-all cursor-pointer relative group`;
-            btn.innerHTML = `
-              <span>${q.points}</span>
-              ${!hasText ? '<span class="block text-[9px] font-sans font-normal text-blue-200/70 group-hover:text-slate-900 -mt-1">шаблон</span>' : ''}
+            item.btn.className = 'px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold text-blue-300 hover:text-white transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap';
+            item.panel.classList.add('hidden');
+          }
+        });
+
+        if (tab === 'board') renderGameBoard();
+        if (tab === 'editor') renderEditor();
+        if (tab === 'final') renderFinalPanel();
+      }
+
+      function checkAllQuestionsEmpty() {
+        return state.themes.every((t) => t.questions.every((q) => !q.question.trim()));
+      }
+
+      function renderGameBoard() {
+        const grid = document.getElementById('game-board-grid');
+        const banner = document.getElementById('empty-board-banner');
+
+        if (checkAllQuestionsEmpty()) {
+          banner.classList.remove('hidden');
+        } else {
+          banner.classList.add('hidden');
+        }
+
+        grid.innerHTML = '';
+
+        state.themes.forEach((theme, tIdx) => {
+          const row = document.createElement('div');
+          row.className = 'grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-stretch bg-jeopardy-900/70 border border-blue-800/60 rounded-2xl p-2.5 shadow-md';
+
+          const themeCell = document.createElement('div');
+          themeCell.className = 'lg:col-span-4 bg-jeopardy-800/90 border border-blue-600/40 rounded-xl px-4 py-3 flex items-center justify-between';
+          themeCell.innerHTML = `
+            <span class="font-display font-extrabold text-base sm:text-lg text-white leading-snug">${escapeHtml(theme.title || `Тема ${tIdx + 1}`)}</span>
+            <span class="text-[11px] text-blue-300/60 font-semibold lg:hidden">Тема ${tIdx + 1}</span>
+          `;
+          row.appendChild(themeCell);
+
+          const buttonsWrap = document.createElement('div');
+          buttonsWrap.className = 'lg:col-span-8 grid grid-cols-5 gap-2';
+
+          theme.questions.forEach((q, qIdx) => {
+            const btn = document.createElement('button');
+            const hasText = q.question && q.question.trim().length > 0;
+
+            if (q.played) {
+              btn.className = 'py-3.5 sm:py-4 rounded-xl bg-slate-900/50 border border-slate-800 text-slate-600 font-display font-bold text-lg sm:text-2xl cursor-pointer transition-all hover:border-slate-600';
+              btn.innerHTML = `<span class="line-through opacity-50">${q.points}</span>`;
+            } else {
+              btn.className = `py-3.5 sm:py-4 rounded-xl bg-gradient-to-b from-blue-700 to-blue-900 hover:from-amber-400 hover:to-amber-500 border ${hasText ? 'border-blue-400/50' : 'border-dashed border-blue-500/40'} text-amber-400 hover:text-slate-950 font-display font-black text-lg sm:text-2xl shadow-md transition-all cursor-pointer relative group`;
+              btn.innerHTML = `
+                <span>${q.points}</span>
+                ${!hasText ? '<span class="block text-[9px] font-sans font-normal text-blue-200/70 group-hover:text-slate-900 -mt-1">шаблон</span>' : ''}
+              `;
+            }
+
+            btn.addEventListener('click', () => openQuestionModal(tIdx, qIdx));
+            buttonsWrap.appendChild(btn);
+          });
+
+          row.appendChild(buttonsWrap);
+          grid.appendChild(row);
+        });
+      }
+
+      function renderEditor() {
+        const container = document.getElementById('editor-themes-list');
+        container.innerHTML = '';
+
+        state.themes.forEach((theme, tIdx) => {
+          const card = document.createElement('div');
+          card.className = 'bg-jeopardy-950/90 border border-blue-800/70 rounded-2xl p-4 sm:p-5 space-y-4';
+
+          const header = document.createElement('div');
+          header.className = 'flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-blue-900/70';
+          header.innerHTML = `
+            <div class="flex items-center gap-3 flex-grow">
+              <span class="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 font-display font-bold text-sm flex items-center justify-center shrink-0">
+                ${tIdx + 1}
+              </span>
+              <input
+                type="text"
+                data-theme-idx="${tIdx}"
+                value="${escapeHtml(theme.title)}"
+                placeholder="Введите название темы..."
+                class="theme-title-input w-full px-3.5 py-2 rounded-xl bg-jeopardy-900 border border-blue-700/60 focus:border-amber-400 focus:outline-none text-white font-display font-bold text-base sm:text-lg"
+              />
+            </div>
+            ${state.themes.length > 1 ? `
+              <button data-remove-theme="${tIdx}" class="remove-theme-btn px-3 py-2 rounded-xl bg-rose-950/60 hover:bg-rose-900 text-rose-300 text-xs font-semibold transition-colors cursor-pointer self-end sm:self-auto">
+                <i class="fa-solid fa-trash mr-1"></i> Удалить тему
+              </button>
+            ` : ''}
+          `;
+          card.appendChild(header);
+
+          const qList = document.createElement('div');
+          qList.className = 'space-y-3';
+
+          theme.questions.forEach((q, qIdx) => {
+            const qRow = document.createElement('div');
+            qRow.className = 'grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-start bg-jeopardy-900/60 p-3 rounded-xl border border-blue-900/50';
+            qRow.innerHTML = `
+              <div class="lg:col-span-2 flex items-center justify-between lg:justify-start gap-2">
+                <span class="px-3 py-1.5 rounded-lg bg-blue-800/80 text-amber-400 font-display font-extrabold text-sm">
+                  ${q.points}
+                </span>
+                <select
+                  data-t="${tIdx}"
+                  data-q="${qIdx}"
+                  class="q-special-select px-2 py-1.5 rounded-lg bg-jeopardy-950 border border-blue-800 text-xs text-blue-200 focus:outline-none"
+                >
+                  <option value="normal" ${q.special === 'normal' ? 'selected' : ''}>Обычный</option>
+                  <option value="cat" ${q.special === 'cat' ? 'selected' : ''}>Кот в мешке</option>
+                  <option value="auction" ${q.special === 'auction' ? 'selected' : ''}>Аукцион</option>
+                </select>
+              </div>
+              <div class="lg:col-span-6">
+                <textarea
+                  rows="2"
+                  data-t="${tIdx}"
+                  data-q="${qIdx}"
+                  placeholder="Текст вопроса на ${q.points} баллов..."
+                  class="q-text-input w-full px-3 py-2 rounded-xl bg-jeopardy-950 border border-blue-800/70 focus:border-amber-400 focus:outline-none text-sm text-white placeholder:text-slate-600 resize-y"
+                >${escapeHtml(q.question)}</textarea>
+              </div>
+              <div class="lg:col-span-4">
+                <input
+                  type="text"
+                  data-t="${tIdx}"
+                  data-q="${qIdx}"
+                  value="${escapeHtml(q.answer)}"
+                  placeholder="Правильный ответ..."
+                  class="q-answer-input w-full px-3 py-2 rounded-xl bg-jeopardy-950 border border-blue-800/70 focus:border-emerald-400 focus:outline-none text-sm text-emerald-200 placeholder:text-slate-600"
+                />
+              </div>
+            `;
+            qList.appendChild(qRow);
+          });
+
+          card.appendChild(qList);
+          container.appendChild(card);
+        });
+
+        container.querySelectorAll('.theme-title-input').forEach((inp) => {
+          inp.addEventListener('input', (e) => {
+            state.themes[Number(e.target.dataset.themeIdx)].title = e.target.value;
+            saveThemesLocally();
+          });
+        });
+
+        container.querySelectorAll('.remove-theme-btn').forEach((btn) => {
+          btn.addEventListener('click', (e) => {
+            state.themes.splice(Number(e.currentTarget.dataset.removeTheme), 1);
+            saveThemesLocally();
+            renderEditor();
+          });
+        });
+
+        container.querySelectorAll('.q-text-input').forEach((ta) => {
+          ta.addEventListener('input', (e) => {
+            state.themes[Number(e.target.dataset.t)].questions[Number(e.target.dataset.q)].question = e.target.value;
+            saveThemesLocally();
+          });
+        });
+
+        container.querySelectorAll('.q-answer-input').forEach((inp) => {
+          inp.addEventListener('input', (e) => {
+            state.themes[Number(e.target.dataset.t)].questions[Number(e.target.dataset.q)].answer = e.target.value;
+            saveThemesLocally();
+          });
+        });
+
+        container.querySelectorAll('.q-special-select').forEach((sel) => {
+          sel.addEventListener('change', (e) => {
+            state.themes[Number(e.target.dataset.t)].questions[Number(e.target.dataset.q)].special = e.target.value;
+            saveThemesLocally();
+          });
+        });
+      }
+
+      function renderHostScoreboard() {
+        const board = document.getElementById('host-scoreboard');
+        const countEl = document.getElementById('host-players-count');
+        const entries = Object.entries(state.players);
+        countEl.textContent = entries.length;
+
+        if (entries.length === 0) {
+          board.innerHTML = `
+            <div class="col-span-full text-center py-4 text-sm text-blue-300/60 border border-dashed border-blue-800/60 rounded-xl">
+              Ожидание подключения участников... Попросите игроков открыть этот же сайт на телефонах и ввести код <strong class="text-amber-400">${state.roomCode || '----'}</strong>.
+            </div>
+          `;
+          return;
+        }
+
+        entries.sort((a, b) => (b[1].score || 0) - (a[1].score || 0));
+
+        board.innerHTML = '';
+        entries.forEach(([pid, p]) => {
+          const card = document.createElement('div');
+          card.className = 'bg-jeopardy-950/90 border border-blue-700/50 rounded-xl p-3 flex items-center justify-between gap-2';
+          card.innerHTML = `
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full ${p.online !== false ? 'bg-emerald-400' : 'bg-slate-500'}"></span>
+                <p class="font-bold text-white text-sm truncate" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</p>
+              </div>
+              <p class="font-display font-black text-xl ${(p.score || 0) < 0 ? 'text-rose-400' : 'text-amber-400'}">${p.score || 0}</p>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button data-pid="${pid}" data-delta="-100" class="adj-score-btn w-8 h-8 rounded-lg bg-rose-950/80 hover:bg-rose-800 text-rose-200 font-bold text-xs cursor-pointer" title="-100">-100</button>
+              <button data-pid="${pid}" data-delta="100" class="adj-score-btn w-8 h-8 rounded-lg bg-emerald-950/80 hover:bg-emerald-800 text-emerald-200 font-bold text-xs cursor-pointer" title="+100">+100</button>
+              <button data-pid="${pid}" class="kick-player-btn w-7 h-8 rounded-lg bg-slate-800/70 hover:bg-slate-700 text-slate-400 hover:text-white text-xs cursor-pointer" title="Удалить">
+                <i class="fa-solid fa-xmark"></i>
+              </button>
+            </div>
+          `;
+          board.appendChild(card);
+        });
+
+        board.querySelectorAll('.adj-score-btn').forEach((btn) => {
+          btn.addEventListener('click', (e) => {
+            const pid = e.currentTarget.dataset.pid;
+            const delta = Number(e.currentTarget.dataset.delta);
+            if (state.players[pid]) {
+              state.players[pid].score = (state.players[pid].score || 0) + delta;
+              renderHostScoreboard();
+              broadcastStateToPlayers();
+            }
+          });
+        });
+
+        board.querySelectorAll('.kick-player-btn').forEach((btn) => {
+          btn.addEventListener('click', (e) => {
+            const pid = e.currentTarget.dataset.pid;
+            if (state.hostConns[pid]) {
+              try {
+                state.hostConns[pid].send({ type: 'KICKED' });
+                state.hostConns[pid].close();
+              } catch (err) {}
+              delete state.hostConns[pid];
+            }
+            delete state.players[pid];
+            renderHostScoreboard();
+            broadcastStateToPlayers();
+          });
+        });
+      }
+
+      // --- 7. ТАЙМЕР И МОДАЛЬНОЕ ОКНО ВОПРОСА ---
+      function updateTimerUI() {
+        const disp = document.getElementById('timer-display');
+        const btnToggle = document.getElementById('btn-timer-toggle');
+        disp.textContent = state.timer.remaining;
+        disp.className = `font-display font-black text-xl w-10 text-center ${state.timer.remaining <= 5 ? 'text-rose-400 animate-pulse' : 'text-white'}`;
+        btnToggle.innerHTML = state.timer.running ? '<i class="fa-solid fa-pause"></i>' : '<i class="fa-solid fa-play"></i>';
+      }
+
+      function startTimer() {
+        if (state.timer.running) return;
+        if (state.timer.remaining <= 0) {
+          state.timer.remaining = state.timer.duration;
+        }
+        state.timer.running = true;
+        updateTimerUI();
+        state.timer.intervalId = setInterval(() => {
+          state.timer.remaining -= 1;
+          updateTimerUI();
+          if (state.timer.remaining <= 0) {
+            pauseTimer();
+            playTimerEndBeep();
+            showToast('Время на вопрос вышло!', 'warning');
+          }
+        }, 1000);
+      }
+
+      function pauseTimer() {
+        state.timer.running = false;
+        if (state.timer.intervalId) {
+          clearInterval(state.timer.intervalId);
+          state.timer.intervalId = null;
+        }
+        updateTimerUI();
+      }
+
+      function resetTimer() {
+        pauseTimer();
+        state.timer.duration = Number(document.getElementById('timer-duration-select').value) || 20;
+        state.timer.remaining = state.timer.duration;
+        updateTimerUI();
+      }
+
+      function getSortedBuzzes(aq) {
+        if (!aq || !aq.buzzes) return [];
+        const blocked = new Set(aq.blockedPlayers || []);
+        return Object.entries(aq.buzzes)
+          .filter(([pid]) => !blocked.has(pid))
+          .map(([pid, info]) => ({
+            playerId: pid,
+            name: info.name,
+            clientTime: info.clientTime || 0
+          }))
+          .sort((a, b) => a.clientTime - b.clientTime);
+      }
+
+      function openQuestionModal(themeIndex, questionIndex) {
+        const theme = state.themes[themeIndex];
+        const q = theme.questions[questionIndex];
+
+        state.showAnswerInModal = false;
+        state.gamePhase = 'QUESTION_READ';
+        state.activeQuestion = {
+          themeIndex,
+          questionIndex,
+          themeTitle: theme.title || `Тема ${themeIndex + 1}`,
+          points: q.points,
+          questionText: q.question.trim() || `[Тестовый вопрос: ${theme.title || `Тема ${themeIndex + 1}`} — ${q.points} баллов]`,
+          answerText: q.answer.trim() || 'Ответ не указан в шаблоне',
+          special: q.special || 'normal',
+          buzzerOpen: false,
+          buzzes: {},
+          blockedPlayers: []
+        };
+
+        resetTimer();
+        document.getElementById('modal-active-question').classList.remove('hidden');
+        renderActiveQuestionModal();
+        broadcastStateToPlayers();
+      }
+
+      function renderActiveQuestionModal() {
+        const aq = state.activeQuestion;
+        if (!aq) return;
+
+        document.getElementById('modal-q-theme').textContent = aq.themeTitle;
+        document.getElementById('modal-q-points').textContent = aq.points;
+        document.getElementById('modal-q-text').textContent = aq.questionText;
+        document.getElementById('modal-q-answer-text').textContent = aq.answerText;
+
+        const specialBadge = document.getElementById('modal-q-special');
+        if (aq.special === 'cat') {
+          specialBadge.textContent = 'Кот в мешке';
+          specialBadge.classList.remove('hidden');
+        } else if (aq.special === 'auction') {
+          specialBadge.textContent = 'Аукцион';
+          specialBadge.classList.remove('hidden');
+        } else {
+          specialBadge.classList.add('hidden');
+        }
+
+        const ansBox = document.getElementById('modal-q-answer-box');
+        const toggleAnsBtn = document.getElementById('btn-toggle-answer');
+        if (state.showAnswerInModal) {
+          ansBox.classList.remove('hidden');
+          toggleAnsBtn.innerHTML = '<i class="fa-solid fa-eye-slash mr-1.5"></i> Скрыть ответ';
+        } else {
+          ansBox.classList.add('hidden');
+          toggleAnsBtn.innerHTML = '<i class="fa-solid fa-eye mr-1.5"></i> Показать правильный ответ (для ведущего)';
+        }
+
+        document.querySelectorAll('.pts-label').forEach((el) => {
+          el.textContent = aq.points;
+        });
+
+        const buzzes = getSortedBuzzes(aq);
+        const statusBox = document.getElementById('modal-buzzer-status-box');
+        const btnOpen = document.getElementById('btn-buzzer-open');
+        const btnLock = document.getElementById('btn-buzzer-lock');
+        const judgeControls = document.getElementById('judge-controls');
+
+        if (buzzes.length > 0) {
+          const winner = buzzes[0];
+          statusBox.className = 'max-w-3xl mx-auto rounded-2xl p-5 border-2 transition-all bg-amber-500/20 border-amber-400 shadow-lg shadow-amber-500/15';
+          statusBox.innerHTML = `
+            <span class="text-xs font-bold uppercase tracking-widest text-amber-300 block mb-1">
+              <i class="fa-solid fa-bolt mr-1"></i> Первыми нажали кнопку:
+            </span>
+            <p class="font-display font-black text-3xl sm:text-4xl text-white">${escapeHtml(winner.name)}</p>
+          `;
+          btnOpen.classList.add('hidden');
+          btnLock.classList.add('hidden');
+          judgeControls.classList.remove('hidden');
+        } else if (aq.buzzerOpen) {
+          statusBox.className = 'max-w-3xl mx-auto rounded-2xl p-5 border-2 transition-all bg-emerald-950/70 border-emerald-400 animate-pulse';
+          statusBox.innerHTML = `
+            <p class="font-display font-extrabold text-xl sm:text-2xl text-emerald-300">
+              <i class="fa-solid fa-satellite-dish mr-2"></i> Приём ответов ОТКРЫТ! Ждём нажатия на телефонах...
+            </p>
+          `;
+          btnOpen.classList.add('hidden');
+          btnLock.classList.remove('hidden');
+          judgeControls.classList.add('hidden');
+        } else {
+          statusBox.className = 'max-w-3xl mx-auto rounded-2xl p-5 border transition-all bg-slate-900/90 border-slate-700';
+          statusBox.innerHTML = `
+            <p class="text-sm sm:text-base text-slate-300 font-medium">
+              <i class="fa-solid fa-lock text-slate-400 mr-2"></i> Кнопки игроков пока заблокированы. Прочитайте вопрос и нажмите <strong>«Открыть приём ответов»</strong>.
+            </p>
+          `;
+          btnOpen.classList.remove('hidden');
+          btnLock.classList.add('hidden');
+          judgeControls.classList.add('hidden');
+        }
+      }
+
+      function closeQuestionModal(markAsPlayed = false) {
+        pauseTimer();
+        if (state.activeQuestion && markAsPlayed) {
+          const { themeIndex, questionIndex } = state.activeQuestion;
+          if (state.themes[themeIndex] && state.themes[themeIndex].questions[questionIndex]) {
+            state.themes[themeIndex].questions[questionIndex].played = true;
+            saveThemesLocally();
+          }
+        }
+        state.activeQuestion = null;
+        state.gamePhase = 'BOARD';
+        document.getElementById('modal-active-question').classList.add('hidden');
+        renderGameBoard();
+        broadcastStateToPlayers();
+      }
+
+      // --- 8. ФИНАЛЬНЫЙ РАУНД (ВЕДУЩИЙ) ---
+      function renderFinalPanel() {
+        const container = document.getElementById('final-submissions-list');
+        const entries = Object.entries(state.players);
+
+        if (entries.length === 0) {
+          container.innerHTML = '<p class="text-sm text-blue-300/70">Пока нет подключённых команд.</p>';
+          return;
+        }
+
+        container.innerHTML = '';
+        entries.forEach(([pid, p]) => {
+          const sub = state.finalRound.submissions[pid];
+          const row = document.createElement('div');
+          row.className = 'bg-jeopardy-950/90 border border-blue-800/70 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3';
+
+          let statusHtml = '<span class="text-xs text-slate-400">Ожидание ответа...</span>';
+          if (sub && !state.finalRound.revealed) {
+            statusHtml = '<span class="px-3 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 text-xs font-bold"><i class="fa-solid fa-check mr-1"></i> Ответ и ставка получены</span>';
+          } else if (sub && state.finalRound.revealed) {
+            statusHtml = `
+              <div class="space-y-1">
+                <p class="text-sm text-white">Ответ: <strong class="text-amber-300">${escapeHtml(sub.answer)}</strong></p>
+                <p class="text-xs text-blue-300">Ставка: <strong>${sub.wager}</strong> баллов</p>
+              </div>
             `;
           }
 
-          btn.addEventListener('click', () => openQuestionModal(tIdx, qIdx));
-          buttonsWrap.appendChild(btn);
-        });
+          let actionsHtml = '';
+          if (sub && state.finalRound.revealed && sub.judged === null) {
+            actionsHtml = `
+              <div class="flex items-center gap-2 shrink-0">
+                <button data-pid="${pid}" data-ok="1" class="final-judge-btn px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs cursor-pointer">+${sub.wager}</button>
+                <button data-pid="${pid}" data-ok="0" class="final-judge-btn px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs cursor-pointer">-${sub.wager}</button>
+              </div>
+            `;
+          } else if (sub && sub.judged !== null) {
+            actionsHtml = `<span class="text-xs font-bold ${sub.judged ? 'text-emerald-400' : 'text-rose-400'}">${sub.judged ? 'Засчитано' : 'Не засчитано'}</span>`;
+          }
 
-        row.appendChild(buttonsWrap);
-        grid.appendChild(row);
-      });
-    }
-
-    // Отрисовка редактора тем и вопросов
-    function renderEditor() {
-      const container = document.getElementById('editor-themes-list');
-      container.innerHTML = '';
-
-      state.themes.forEach((theme, tIdx) => {
-        const card = document.createElement('div');
-        card.className = 'bg-jeopardy-950/90 border border-blue-800/70 rounded-2xl p-4 sm:p-5 space-y-4';
-
-        // Заголовок темы + кнопка удаления
-        const header = document.createElement('div');
-        header.className = 'flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-blue-900/70';
-        header.innerHTML = `
-          <div class="flex items-center gap-3 flex-grow">
-            <span class="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 font-display font-bold text-sm flex items-center justify-center shrink-0">
-              ${tIdx + 1}
-            </span>
-            <input
-              type="text"
-              data-theme-idx="${tIdx}"
-              value="${escapeHtml(theme.title)}"
-              placeholder="Введите название темы..."
-              class="theme-title-input w-full px-3.5 py-2 rounded-xl bg-jeopardy-900 border border-blue-700/60 focus:border-amber-400 focus:outline-none text-white font-display font-bold text-base sm:text-lg"
-            />
-          </div>
-          ${state.themes.length > 1 ? `
-            <button data-remove-theme="${tIdx}" class="remove-theme-btn px-3 py-2 rounded-xl bg-rose-950/60 hover:bg-rose-900 text-rose-300 text-xs font-semibold transition-colors cursor-pointer self-end sm:self-auto">
-              <i class="fa-solid fa-trash mr-1"></i> Удалить тему
-            </button>
-          ` : ''}
-        `;
-        card.appendChild(header);
-
-        // 5 строк вопросов
-        const qList = document.createElement('div');
-        qList.className = 'space-y-3';
-
-        theme.questions.forEach((q, qIdx) => {
-          const qRow = document.createElement('div');
-          qRow.className = 'grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-start bg-jeopardy-900/60 p-3 rounded-xl border border-blue-900/50';
-          qRow.innerHTML = `
-            <div class="lg:col-span-2 flex items-center justify-between lg:justify-start gap-2">
-              <span class="px-3 py-1.5 rounded-lg bg-blue-800/80 text-amber-400 font-display font-extrabold text-sm">
-                ${q.points}
-              </span>
-              <select
-                data-t="${tIdx}"
-                data-q="${qIdx}"
-                class="q-special-select px-2 py-1.5 rounded-lg bg-jeopardy-950 border border-blue-800 text-xs text-blue-200 focus:outline-none"
-              >
-                <option value="normal" ${q.special === 'normal' ? 'selected' : ''}>Обычный</option>
-                <option value="cat" ${q.special === 'cat' ? 'selected' : ''}>Кот в мешке</option>
-                <option value="auction" ${q.special === 'auction' ? 'selected' : ''}>Аукцион</option>
-              </select>
+          row.innerHTML = `
+            <div>
+              <p class="font-bold text-white text-base">${escapeHtml(p.name)} <span class="text-amber-400 font-display text-sm ml-1">(${p.score || 0})</span></p>
+              <div class="mt-1">${statusHtml}</div>
             </div>
-            <div class="lg:col-span-6">
-              <textarea
-                rows="2"
-                data-t="${tIdx}"
-                data-q="${qIdx}"
-                placeholder="Текст вопроса на ${q.points} баллов (можно оставить пустым для теста)..."
-                class="q-text-input w-full px-3 py-2 rounded-xl bg-jeopardy-950 border border-blue-800/70 focus:border-amber-400 focus:outline-none text-sm text-white placeholder:text-slate-600 resize-y"
-              >${escapeHtml(q.question)}</textarea>
-            </div>
-            <div class="lg:col-span-4">
-              <input
-                type="text"
-                data-t="${tIdx}"
-                data-q="${qIdx}"
-                value="${escapeHtml(q.answer)}"
-                placeholder="Правильный ответ..."
-                class="q-answer-input w-full px-3 py-2 rounded-xl bg-jeopardy-950 border border-blue-800/70 focus:border-emerald-400 focus:outline-none text-sm text-emerald-200 placeholder:text-slate-600"
-              />
-            </div>
+            ${actionsHtml}
           `;
-          qList.appendChild(qRow);
+          container.appendChild(row);
         });
 
-        card.appendChild(qList);
-        container.appendChild(card);
-      });
-
-      // Навешиваем обработчики ввода
-      container.querySelectorAll('.theme-title-input').forEach((inp) => {
-        inp.addEventListener('input', (e) => {
-          const idx = Number(e.target.dataset.themeIdx);
-          state.themes[idx].title = e.target.value;
-          saveThemesLocally();
-        });
-      });
-
-      container.querySelectorAll('.remove-theme-btn').forEach((btn) => {
-        btn.addEventListener('click', (e) => {
-          const idx = Number(e.currentTarget.dataset.removeTheme);
-          state.themes.splice(idx, 1);
-          saveThemesLocally();
-          renderEditor();
-          syncHostStateToCloud();
-        });
-      });
-
-      container.querySelectorAll('.q-text-input').forEach((ta) => {
-        ta.addEventListener('input', (e) => {
-          const t = Number(e.target.dataset.t);
-          const q = Number(e.target.dataset.q);
-          state.themes[t].questions[q].question = e.target.value;
-          saveThemesLocally();
-        });
-      });
-
-      container.querySelectorAll('.q-answer-input').forEach((inp) => {
-        inp.addEventListener('input', (e) => {
-          const t = Number(e.target.dataset.t);
-          const q = Number(e.target.dataset.q);
-          state.themes[t].questions[q].answer = e.target.value;
-          saveThemesLocally();
-        });
-      });
-
-      container.querySelectorAll('.q-special-select').forEach((sel) => {
-        sel.addEventListener('change', (e) => {
-          const t = Number(e.target.dataset.t);
-          const q = Number(e.target.dataset.q);
-          state.themes[t].questions[q].special = e.target.value;
-          saveThemesLocally();
-        });
-      });
-    }
-
-    // Отрисовка нижней панели счёта команд у ведущего
-    function renderHostScoreboard() {
-      const board = document.getElementById('host-scoreboard');
-      const countEl = document.getElementById('host-players-count');
-      const entries = Object.entries(state.players);
-      countEl.textContent = entries.length;
-
-      if (entries.length === 0) {
-        board.innerHTML = `
-          <div class="col-span-full text-center py-4 text-sm text-blue-300/60 border border-dashed border-blue-800/60 rounded-xl">
-            Ожидание подключения участников... Попросите игроков ввести код <strong class="text-amber-400">${state.roomCode || '----'}</strong> на телефонах.
-          </div>
-        `;
-        return;
-      }
-
-      // Сортировка по баллам по убыванию
-      entries.sort((a, b) => (b[1].score || 0) - (a[1].score || 0));
-
-      board.innerHTML = '';
-      entries.forEach(([pid, p]) => {
-        const card = document.createElement('div');
-        card.className = 'bg-jeopardy-950/90 border border-blue-700/50 rounded-xl p-3 flex items-center justify-between gap-2';
-        card.innerHTML = `
-          <div class="min-w-0">
-            <p class="font-bold text-white text-sm truncate" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</p>
-            <p class="font-display font-black text-xl ${(p.score || 0) < 0 ? 'text-rose-400' : 'text-amber-400'}">${p.score || 0}</p>
-          </div>
-          <div class="flex items-center gap-1 shrink-0">
-            <button data-pid="${pid}" data-delta="-100" class="adj-score-btn w-8 h-8 rounded-lg bg-rose-950/80 hover:bg-rose-800 text-rose-200 font-bold text-xs cursor-pointer" title="-100 баллов">-100</button>
-            <button data-pid="${pid}" data-delta="100" class="adj-score-btn w-8 h-8 rounded-lg bg-emerald-950/80 hover:bg-emerald-800 text-emerald-200 font-bold text-xs cursor-pointer" title="+100 баллов">+100</button>
-            <button data-pid="${pid}" class="kick-player-btn w-7 h-8 rounded-lg bg-slate-800/70 hover:bg-slate-700 text-slate-400 hover:text-white text-xs cursor-pointer" title="Удалить команду">
-              <i class="fa-solid fa-xmark"></i>
-            </button>
-          </div>
-        `;
-        board.appendChild(card);
-      });
-
-      board.querySelectorAll('.adj-score-btn').forEach((btn) => {
-        btn.addEventListener('click', async (e) => {
-          const pid = e.currentTarget.dataset.pid;
-          const delta = Number(e.currentTarget.dataset.delta);
-          if (state.players[pid]) {
-            state.players[pid].score = (state.players[pid].score || 0) + delta;
+        container.querySelectorAll('.final-judge-btn').forEach((btn) => {
+          btn.addEventListener('click', (e) => {
+            const pid = e.currentTarget.dataset.pid;
+            const ok = e.currentTarget.dataset.ok === '1';
+            const sub = state.finalRound.submissions[pid];
+            if (!sub || !state.players[pid]) return;
+            sub.judged = ok;
+            state.players[pid].score = (state.players[pid].score || 0) + (ok ? sub.wager : -sub.wager);
             renderHostScoreboard();
-            await syncHostStateToCloud();
-          }
+            renderFinalPanel();
+            broadcastStateToPlayers();
+          });
         });
-      });
-
-      board.querySelectorAll('.kick-player-btn').forEach((btn) => {
-        btn.addEventListener('click', async (e) => {
-          const pid = e.currentTarget.dataset.pid;
-          delete state.players[pid];
-          renderHostScoreboard();
-          await syncHostStateToCloud();
-        });
-      });
-    }
-
-    // --- 7. УПРАВЛЕНИЕ АКТИВНЫМ ВОПРОСОМ (МОДАЛЬНОЕ ОКНО ВЕДУЩЕГО) ---
-    function getSortedBuzzes(aq) {
-      if (!aq || !aq.buzzes) return [];
-      const blocked = new Set(aq.blockedPlayers || []);
-      return Object.entries(aq.buzzes)
-        .filter(([pid]) => !blocked.has(pid))
-        .map(([pid, info]) => ({
-          playerId: pid,
-          name: info.name,
-          clientTime: info.clientTime || 0
-        }))
-        .sort((a, b) => a.clientTime - b.clientTime);
-    }
-
-    async function openQuestionModal(themeIndex, questionIndex) {
-      const theme = state.themes[themeIndex];
-      const q = theme.questions[questionIndex];
-
-      stopHostTimer();
-      state.showAnswerInModal = false;
-      state.activeQuestion = {
-        themeIndex,
-        questionIndex,
-        themeTitle: theme.title || `Тема ${themeIndex + 1}`,
-        points: q.points,
-        questionText: q.question.trim() || `[Тестовый вопрос: ${theme.title || `Тема ${themeIndex + 1}`} — ${q.points} баллов]`,
-        answerText: q.answer.trim() || 'Ответ не указан в шаблоне',
-        special: q.special || 'normal',
-        buzzerOpen: false,
-        buzzerOpenedAt: null,
-        timerDuration: 20,
-        buzzes: {},
-        blockedPlayers: []
-      };
-
-      document.getElementById('modal-active-question').classList.remove('hidden');
-      renderActiveQuestionModal();
-      await syncHostStateToCloud();
-    }
-
-    function startHostTimer(seconds) {
-      stopHostTimer();
-      const timerBox = document.getElementById('modal-timer-box');
-      const timerVal = document.getElementById('modal-timer-value');
-
-      if (!seconds || seconds <= 0) {
-        timerBox.classList.add('hidden');
-        timerBox.classList.remove('flex');
-        return;
       }
 
-      let remaining = seconds;
-      timerVal.textContent = remaining;
-      timerBox.classList.remove('hidden');
-      timerBox.classList.add('flex');
+      // --- 9. PEERJS P2P СЕТЬ И ЭКРАН ИГРОКА (SMARTPHONE) ---
+      function joinAsPlayer(code, name) {
+        const cleanCode = code.trim();
+        const cleanName = name.trim();
 
-      state.timerInterval = setInterval(async () => {
-        remaining -= 1;
-        timerVal.textContent = Math.max(0, remaining);
-
-        if (remaining <= 0) {
-          stopHostTimer();
-          if (state.activeQuestion && state.activeQuestion.buzzerOpen) {
-            state.activeQuestion.buzzerOpen = false;
-            renderActiveQuestionModal();
-            await syncHostStateToCloud();
-            showToast('Время на нажатие кнопки вышло!', 'warning');
-          }
+        if (!/^\d{4}$/.test(cleanCode)) {
+          showToast('Введите корректный 4-значный код комнаты', 'error');
+          return;
         }
-      }, 1000);
-    }
-
-    function stopHostTimer() {
-      if (state.timerInterval) {
-        clearInterval(state.timerInterval);
-        state.timerInterval = null;
-      }
-      const timerBox = document.getElementById('modal-timer-box');
-      if (timerBox) {
-        timerBox.classList.add('hidden');
-        timerBox.classList.remove('flex');
-      }
-    }
-
-    function renderActiveQuestionModal() {
-      const aq = state.activeQuestion;
-      if (!aq) return;
-
-      document.getElementById('modal-q-theme').textContent = aq.themeTitle;
-      document.getElementById('modal-q-points').textContent = aq.points;
-      document.getElementById('modal-q-text').textContent = aq.questionText;
-      document.getElementById('modal-q-answer-text').textContent = aq.answerText;
-
-      const specialBadge = document.getElementById('modal-q-special');
-      if (aq.special === 'cat') {
-        specialBadge.textContent = 'Кот в мешке';
-        specialBadge.classList.remove('hidden');
-      } else if (aq.special === 'auction') {
-        specialBadge.textContent = 'Аукцион';
-        specialBadge.classList.remove('hidden');
-      } else {
-        specialBadge.classList.add('hidden');
-      }
-
-      const ansBox = document.getElementById('modal-q-answer-box');
-      const toggleAnsBtn = document.getElementById('btn-toggle-answer');
-      if (state.showAnswerInModal) {
-        ansBox.classList.remove('hidden');
-        toggleAnsBtn.innerHTML = '<i class="fa-solid fa-eye-slash mr-1.5"></i> Скрыть ответ';
-      } else {
-        ansBox.classList.add('hidden');
-        toggleAnsBtn.innerHTML = '<i class="fa-solid fa-eye mr-1.5"></i> Показать правильный ответ (для ведущего)';
-      }
-
-      document.querySelectorAll('.pts-label').forEach((el) => {
-        el.textContent = aq.points;
-      });
-
-      const buzzes = getSortedBuzzes(aq);
-      const statusBox = document.getElementById('modal-buzzer-status-box');
-      const btnOpen = document.getElementById('btn-buzzer-open');
-      const btnLock = document.getElementById('btn-buzzer-lock');
-      const judgeControls = document.getElementById('judge-controls');
-
-      if (buzzes.length > 0) {
-        // Кто-то нажал первым!
-        const winner = buzzes[0];
-        const runnersUp = buzzes.slice(1, 4).map((b) => {
-          const diffSec = ((b.clientTime - winner.clientTime) / 1000).toFixed(2);
-          return `${escapeHtml(b.name)} (+${diffSec} с)`;
-        });
-
-        statusBox.className = 'max-w-3xl mx-auto rounded-2xl p-5 border-2 transition-all bg-amber-500/20 border-amber-400 shadow-lg shadow-amber-500/15';
-        statusBox.innerHTML = `
-          <span class="text-xs font-bold uppercase tracking-widest text-amber-300 block mb-1">
-            <i class="fa-solid fa-bolt mr-1"></i> Первыми нажали кнопку:
-          </span>
-          <p class="font-display font-black text-3xl sm:text-4xl text-white">${escapeHtml(winner.name)}</p>
-          ${runnersUp.length > 0 ? `<p class="text-xs text-amber-200/80 mt-2">Следом нажали: ${runnersUp.join(' • ')}</p>` : ''}
-        `;
-
-        btnOpen.classList.add('hidden');
-        btnLock.classList.add('hidden');
-        judgeControls.classList.remove('hidden');
-      } else if (aq.buzzerOpen) {
-        // Идёт приём ответов
-        statusBox.className = 'max-w-3xl mx-auto rounded-2xl p-5 border-2 transition-all bg-emerald-950/70 border-emerald-400 animate-pulse';
-        statusBox.innerHTML = `
-          <p class="font-display font-extrabold text-xl sm:text-2xl text-emerald-300">
-            <i class="fa-solid fa-satellite-dish mr-2"></i> Приём ответов ОТКРЫТ! Ждём нажатия на телефонах...
-          </p>
-        `;
-        btnOpen.classList.add('hidden');
-        btnLock.classList.remove('hidden');
-        judgeControls.classList.add('hidden');
-      } else {
-        // Кнопки заблокированы (ведущий читает вопрос)
-        statusBox.className = 'max-w-3xl mx-auto rounded-2xl p-5 border transition-all bg-slate-900/90 border-slate-700';
-        statusBox.innerHTML = `
-          <p class="text-sm sm:text-base text-slate-300 font-medium">
-            <i class="fa-solid fa-lock text-slate-400 mr-2"></i> Кнопки игроков пока заблокированы. Прочитайте вопрос и нажмите <strong>«Открыть приём ответов»</strong>.
-          </p>
-        `;
-        btnOpen.classList.remove('hidden');
-        btnLock.classList.add('hidden');
-        judgeControls.classList.add('hidden');
-      }
-    }
-
-    async function closeQuestionModal(markAsPlayed = false) {
-      stopHostTimer();
-      if (state.activeQuestion && markAsPlayed) {
-        const { themeIndex, questionIndex } = state.activeQuestion;
-        if (state.themes[themeIndex] && state.themes[themeIndex].questions[questionIndex]) {
-          state.themes[themeIndex].questions[questionIndex].played = true;
+        if (!cleanName) {
+          showToast('Введите название команды или ваше имя', 'error');
+          return;
         }
-      }
-      state.activeQuestion = null;
-      document.getElementById('modal-active-question').classList.add('hidden');
-      renderGameBoard();
-      await syncHostStateToCloud();
-    }
-
-    // --- 8. ЛОГИКА ИГРОКА (SMARTPHONE BUZZER) ---
-    async function joinAsPlayer(code, name) {
-      const cleanCode = code.trim();
-      const cleanName = name.trim();
-
-      if (!/^\d{4}$/.test(cleanCode)) {
-        showToast('Введите корректный 4-значный код комнаты', 'error');
-        return;
-      }
-      if (!cleanName) {
-        showToast('Введите название команды или ваше имя', 'error');
-        return;
-      }
-
-      const btnJoin = document.getElementById('btn-join-game');
-      const origHtml = btnJoin.innerHTML;
-      btnJoin.disabled = true;
-      btnJoin.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Подключение...';
-
-      const ready = await ensureAuthenticated();
-      if (!ready) {
-        btnJoin.disabled = false;
-        btnJoin.innerHTML = origHtml;
-        showToast('Не удалось подключиться к серверу. Проверьте интернет.', 'error');
-        return;
-      }
-
-      try {
-        const roomRef = getRoomDocRef(cleanCode);
-        const snap = await getDoc(roomRef);
-        if (!snap.exists()) {
-          btnJoin.disabled = false;
-          btnJoin.innerHTML = origHtml;
-          showToast(`Комната ${cleanCode} не найдена. Проверьте код на экране ведущего.`, 'error');
+        if (typeof Peer === 'undefined') {
+          showToast('Ошибка загрузки модуля связи PeerJS. Обновите страницу.', 'error');
           return;
         }
 
-        const pid = currentUser.uid;
+        const joinBtn = document.getElementById('btn-join-game');
+        joinBtn.disabled = true;
+        joinBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Подключение к комнате...';
+
+        destroyPeer();
+        const pid = `player_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
         state.role = 'player';
         state.roomCode = cleanCode;
         state.playerId = pid;
         state.playerName = cleanName;
 
-        const existingData = snap.data();
-        const existingScore = (existingData.players && existingData.players[pid]) ? existingData.players[pid].score : 0;
+        const peer = new Peer();
+        state.peer = peer;
 
-        await updateDoc(roomRef, {
-          [`players.${pid}`]: {
-            name: cleanName,
-            score: existingScore,
-            joinedAt: Date.now()
+        const connectTimeout = setTimeout(() => {
+          if (!state.playerConn || !state.playerConn.open) {
+            joinBtn.disabled = false;
+            joinBtn.innerHTML = '<i class="fa-solid fa-right-to-bracket"></i> Войти в игру';
+            showToast(`Комната ${cleanCode} не отвечает. Проверьте код на ноутбуке ведущего.`, 'error');
+            destroyPeer();
           }
+        }, 9000);
+
+        peer.on('open', () => {
+          const conn = peer.connect(`${PEER_PREFIX}${cleanCode}`, { reliable: true });
+          state.playerConn = conn;
+
+          conn.on('open', () => {
+            clearTimeout(connectTimeout);
+            joinBtn.disabled = false;
+            joinBtn.innerHTML = '<i class="fa-solid fa-right-to-bracket"></i> Войти в игру';
+
+            conn.send({
+              type: 'JOIN',
+              playerId: pid,
+              name: cleanName
+            });
+
+            document.getElementById('player-display-room').textContent = cleanCode;
+            document.getElementById('player-display-name').textContent = cleanName;
+            switchView('player');
+            showToast('Вы подключились к игре!', 'success');
+
+            // Просим экран не гаснуть во время игры
+            if ('wakeLock' in navigator) {
+              navigator.wakeLock.request('screen').catch(() => {});
+            }
+          });
+
+          conn.on('data', (msg) => {
+            if (!msg || typeof msg !== 'object') return;
+            if (msg.type === 'KICKED') {
+              showToast('Ведущий отключил вашу команду', 'warning');
+              leavePlayerMode();
+              return;
+            }
+            if (msg.type === 'STATE_SYNC') {
+              state.gamePhase = msg.gamePhase || 'BOARD';
+              state.players = msg.players || {};
+              state.activeQuestion = msg.activeQuestion || null;
+              if (msg.finalRound) {
+                state.finalRound = { ...state.finalRound, ...msg.finalRound };
+              }
+              renderPlayerScreen();
+            }
+          });
+
+          conn.on('close', () => {
+            if (state.role === 'player') {
+              document.getElementById('player-conn-dot').className = 'w-2 h-2 rounded-full bg-rose-500';
+              showToast('Соединение с ведущим прервано', 'error');
+            }
+          });
         });
 
-        btnJoin.disabled = false;
-        btnJoin.innerHTML = origHtml;
-
-        document.getElementById('player-display-room').textContent = cleanCode;
-        document.getElementById('player-display-name').textContent = cleanName;
-        switchView('player');
-        await subscribeToRoom(cleanCode);
-        showToast('Вы успешно подключились к игре!', 'success');
-      } catch (err) {
-        console.error(err);
-        btnJoin.disabled = false;
-        btnJoin.innerHTML = origHtml;
-        showToast('Не удалось подключиться к комнате', 'error');
-      }
-    }
-
-    function renderPlayerScreen() {
-      const me = state.players[state.playerId];
-      if (!me && Object.keys(state.players).length > 0) {
-        // Если ведущий удалил игрока
-        showToast('Ведущий отключил вашу команду от комнаты', 'warning');
-        leavePlayerMode();
-        return;
+        peer.on('error', () => {
+          clearTimeout(connectTimeout);
+          joinBtn.disabled = false;
+          joinBtn.innerHTML = '<i class="fa-solid fa-right-to-bracket"></i> Войти в игру';
+          showToast(`Не удалось найти комнату ${cleanCode}. Проверьте 4-значный код.`, 'error');
+          destroyPeer();
+        });
       }
 
-      const myScore = me ? (me.score || 0) : 0;
-      const scoreEl = document.getElementById('player-display-score');
-      scoreEl.textContent = myScore;
-      scoreEl.className = `font-display font-black text-2xl ${myScore < 0 ? 'text-rose-400' : 'text-amber-400'}`;
+      let lastSubmittedFinal = false;
 
-      const aq = state.activeQuestion;
-      const subtitle = document.getElementById('player-status-subtitle');
-      const btn = document.getElementById('btn-player-buzzer');
-      const icon = document.getElementById('buzzer-icon');
-      const mainText = document.getElementById('buzzer-main-text');
-      const subText = document.getElementById('buzzer-sub-text');
+      function renderPlayerScreen() {
+        const me = state.players[state.playerId];
+        const myScore = me ? (me.score || 0) : 0;
+        const scoreEl = document.getElementById('player-display-score');
+        scoreEl.textContent = myScore;
+        scoreEl.className = `font-display font-black text-2xl ${myScore < 0 ? 'text-rose-400' : 'text-amber-400'}`;
 
-      if (!aq) {
-        subtitle.textContent = 'Ожидание выбора вопроса на главном табло';
-        btn.disabled = true;
-        btn.className = 'w-full h-full max-h-[380px] rounded-3xl flex flex-col items-center justify-center p-6 text-center transition-all duration-150 border-4 bg-slate-900/90 border-slate-700 text-slate-400 cursor-not-allowed shadow-2xl';
-        icon.className = 'fa-solid fa-hourglass-half text-5xl sm:text-6xl mb-4';
-        mainText.textContent = 'Ожидайте вопрос...';
-        subText.textContent = 'Ведущий выбирает категорию и стоимость';
-        return;
-      }
+        const buzzerWrap = document.getElementById('player-buzzer-container');
+        const finalWrap = document.getElementById('player-final-container');
+        const subtitle = document.getElementById('player-status-subtitle');
 
-      subtitle.innerHTML = `<span class="text-amber-300 font-bold">${escapeHtml(aq.themeTitle)}</span> • <strong>${aq.points} баллов</strong>`;
+        // Режим Финального раунда
+        if (state.finalRound && state.finalRound.active) {
+          buzzerWrap.classList.add('hidden');
+          finalWrap.classList.remove('hidden');
+          subtitle.textContent = 'Финальный раунд викторины';
+          document.getElementById('player-final-theme').textContent = state.finalRound.theme || 'Финал';
+          const maxWager = Math.max(0, myScore);
+          document.getElementById('player-max-wager').textContent = maxWager;
+          document.getElementById('input-player-wager').max = maxWager;
 
-      const blocked = new Set(aq.blockedPlayers || []);
-      const buzzes = getSortedBuzzes(aq);
+          const alreadySent = Boolean(state.finalRound.submissions && state.finalRound.submissions[state.playerId]) || lastSubmittedFinal;
+          const formEl = document.getElementById('form-player-final');
+          const sentMsg = document.getElementById('player-final-sent-msg');
 
-      if (blocked.has(state.playerId)) {
-        btn.disabled = true;
-        btn.className = 'w-full h-full max-h-[380px] rounded-3xl flex flex-col items-center justify-center p-6 text-center transition-all duration-150 border-4 bg-rose-950/70 border-rose-800 text-rose-300 cursor-not-allowed shadow-2xl';
-        icon.className = 'fa-solid fa-ban text-5xl sm:text-6xl mb-4';
-        mainText.textContent = 'Вы уже отвечали';
-        subText.textContent = 'Повторная попытка на этот вопрос недоступна';
-        return;
-      }
-
-      if (buzzes.length > 0) {
-        const winner = buzzes[0];
-        btn.disabled = true;
-
-        if (winner.playerId === state.playerId) {
-          btn.className = 'w-full h-full max-h-[380px] rounded-3xl flex flex-col items-center justify-center p-6 text-center transition-all duration-150 border-4 bg-gradient-to-b from-emerald-400 to-emerald-600 border-emerald-200 text-slate-950 shadow-2xl';
-          icon.className = 'fa-solid fa-crown text-5xl sm:text-6xl mb-4';
-          mainText.textContent = 'ВЫ ОТВЕЧАЕТЕ ПЕРВЫМ!';
-          subText.textContent = 'Назовите свой ответ вслух ведущему';
-        } else {
-          const myBuzz = buzzes.find((b) => b.playerId === state.playerId);
-          const deltaStr = myBuzz ? ` (+${((myBuzz.clientTime - winner.clientTime) / 1000).toFixed(2)} сек)` : '';
-          btn.className = 'w-full h-full max-h-[380px] rounded-3xl flex flex-col items-center justify-center p-6 text-center transition-all duration-150 border-4 bg-rose-950/85 border-rose-600/70 text-rose-200 cursor-not-allowed shadow-2xl';
-          icon.className = 'fa-solid fa-hand text-5xl sm:text-6xl mb-4 text-rose-400';
-          mainText.textContent = `Отвечает команда: ${winner.name}`;
-          subText.textContent = deltaStr ? `Вы опоздали совсем немного${deltaStr}` : 'Ожидайте оценки ответа ведущим';
+          if (alreadySent || !state.finalRound.accepting) {
+            formEl.classList.add('hidden');
+            sentMsg.classList.remove('hidden');
+            sentMsg.innerHTML = alreadySent
+              ? '<i class="fa-solid fa-circle-check text-3xl block mb-2"></i>Ответ и ставка отправлены ведущему!'
+              : '<i class="fa-solid fa-lock text-3xl block mb-2 text-amber-400"></i>Приём финальных ответов завершён';
+          } else {
+            formEl.classList.remove('hidden');
+            sentMsg.classList.add('hidden');
+          }
+          return;
         }
-        return;
+
+        // Обычный раунд (кнопка-баззер)
+        lastSubmittedFinal = false;
+        finalWrap.classList.add('hidden');
+        buzzerWrap.classList.remove('hidden');
+
+        const aq = state.activeQuestion;
+        const btn = document.getElementById('btn-player-buzzer');
+        const icon = document.getElementById('buzzer-icon');
+        const mainText = document.getElementById('buzzer-main-text');
+        const subText = document.getElementById('buzzer-sub-text');
+
+        if (!aq) {
+          subtitle.textContent = 'Ожидание выбора вопроса на главном табло';
+          btn.disabled = true;
+          btn.className = 'w-full h-full max-h-[380px] rounded-3xl flex flex-col items-center justify-center p-6 text-center transition-all duration-150 border-4 bg-slate-900/90 border-slate-700 text-slate-400 cursor-not-allowed shadow-2xl';
+          icon.className = 'fa-solid fa-hourglass-half text-5xl sm:text-6xl mb-4';
+          mainText.textContent = 'Ждите открытия приёма ответов...';
+          subText.textContent = 'Ведущий выбирает категорию и стоимость';
+          return;
+        }
+
+        subtitle.innerHTML = `<span class="text-amber-300 font-bold">${escapeHtml(aq.themeTitle)}</span> • <strong>${aq.points} баллов</strong>`;
+
+        const blocked = new Set(aq.blockedPlayers || []);
+        const buzzes = getSortedBuzzes(aq);
+
+        if (blocked.has(state.playerId)) {
+          btn.disabled = true;
+          btn.className = 'w-full h-full max-h-[380px] rounded-3xl flex flex-col items-center justify-center p-6 text-center transition-all duration-150 border-4 bg-rose-950/70 border-rose-800 text-rose-300 cursor-not-allowed shadow-2xl';
+          icon.className = 'fa-solid fa-ban text-5xl sm:text-6xl mb-4';
+          mainText.textContent = 'Вы уже отвечали';
+          subText.textContent = 'Повторная попытка на этот вопрос недоступна';
+          return;
+        }
+
+        if (buzzes.length > 0) {
+          const winner = buzzes[0];
+          btn.disabled = true;
+
+          if (winner.playerId === state.playerId) {
+            btn.className = 'w-full h-full max-h-[380px] rounded-3xl flex flex-col items-center justify-center p-6 text-center transition-all duration-150 border-4 bg-gradient-to-b from-amber-400 to-amber-500 border-amber-200 text-slate-950 shadow-2xl';
+            icon.className = 'fa-solid fa-crown text-5xl sm:text-6xl mb-4';
+            mainText.textContent = 'ВЫ ОТВЕЧАЕТЕ!';
+            subText.textContent = 'Назовите свой ответ вслух ведущему';
+          } else {
+            btn.className = 'w-full h-full max-h-[380px] rounded-3xl flex flex-col items-center justify-center p-6 text-center transition-all duration-150 border-4 bg-rose-950/85 border-rose-600/70 text-rose-200 cursor-not-allowed shadow-2xl';
+            icon.className = 'fa-solid fa-hand text-5xl sm:text-6xl mb-4 text-rose-400';
+            mainText.textContent = `Отвечает команда: ${winner.name}`;
+            subText.textContent = 'Кнопка заблокирована. Ожидайте оценки ответа';
+          }
+          return;
+        }
+
+        if (aq.buzzerOpen) {
+          btn.disabled = false;
+          btn.className = 'w-full h-full max-h-[380px] rounded-3xl flex flex-col items-center justify-center p-6 text-center transition-all duration-100 border-4 bg-gradient-to-b from-emerald-400 to-emerald-600 active:scale-95 border-emerald-200 text-slate-950 cursor-pointer buzzer-active-anim';
+          icon.className = 'fa-solid fa-bolt text-6xl sm:text-7xl mb-4';
+          mainText.textContent = 'ОТВЕЧАТЬ!';
+          subText.textContent = 'Жмите как можно быстрее!';
+        } else {
+          btn.disabled = true;
+          btn.className = 'w-full h-full max-h-[380px] rounded-3xl flex flex-col items-center justify-center p-6 text-center transition-all duration-150 border-4 bg-blue-950/90 border-blue-700/70 text-blue-200 cursor-not-allowed shadow-2xl';
+          icon.className = 'fa-solid fa-ear-listen text-5xl sm:text-6xl mb-4 text-amber-400';
+          mainText.textContent = 'Читается вопрос...';
+          subText.textContent = 'Кнопка загорится зелёным после команды ведущего';
+        }
       }
 
-      if (aq.buzzerOpen) {
-        btn.disabled = false;
-        btn.className = 'w-full h-full max-h-[380px] rounded-3xl flex flex-col items-center justify-center p-6 text-center transition-all duration-100 border-4 bg-gradient-to-b from-emerald-400 to-emerald-600 active:scale-95 border-emerald-200 text-slate-950 cursor-pointer buzzer-active-anim';
-        icon.className = 'fa-solid fa-bolt text-6xl sm:text-7xl mb-4';
-        mainText.textContent = 'ОТВЕТИТЬ!';
-        subText.textContent = 'Жмите как можно быстрее!';
-      } else {
+      function handlePlayerBuzz() {
+        const aq = state.activeQuestion;
+        if (!aq || !aq.buzzerOpen || !state.playerConn || !state.playerConn.open) return;
+
+        if (navigator.vibrate) {
+          navigator.vibrate([80, 40, 120]);
+        }
+        playBuzzerChime();
+
+        const btn = document.getElementById('btn-player-buzzer');
         btn.disabled = true;
-        btn.className = 'w-full h-full max-h-[380px] rounded-3xl flex flex-col items-center justify-center p-6 text-center transition-all duration-150 border-4 bg-blue-950/90 border-blue-700/70 text-blue-200 cursor-not-allowed shadow-2xl';
-        icon.className = 'fa-solid fa-ear-listen text-5xl sm:text-6xl mb-4 text-amber-400';
-        mainText.textContent = 'Слушайте вопрос...';
-        subText.textContent = 'Кнопка откроется после прочтения вопроса';
-      }
-    }
 
-    async function handlePlayerBuzz() {
-      const aq = state.activeQuestion;
-      const ready = await ensureAuthenticated();
-      if (!aq || !aq.buzzerOpen || !ready) return;
-
-      // Вибрация на смартфоне при нажатии
-      if (navigator.vibrate) {
-        navigator.vibrate([80, 40, 120]);
-      }
-
-      // Мгновенно блокируем кнопку локально, чтобы избежать двойных кликов
-      const btn = document.getElementById('btn-player-buzzer');
-      btn.disabled = true;
-
-      try {
-        const roomRef = getRoomDocRef(state.roomCode);
-        await updateDoc(roomRef, {
-          [`activeQuestion.buzzes.${state.playerId}`]: {
+        try {
+          state.playerConn.send({
+            type: 'BUZZ',
+            playerId: state.playerId,
             name: state.playerName,
             clientTime: Date.now()
-          }
-        });
-      } catch (err) {
-        console.error('Ошибка отправки сигнала баззера:', err);
-      }
-    }
-
-    function leavePlayerMode() {
-      if (state.unsubscribeRoom) {
-        state.unsubscribeRoom();
-        state.unsubscribeRoom = null;
-      }
-      state.role = null;
-      state.roomCode = null;
-      switchView('landing');
-    }
-
-    // --- 9. ОБРАБОТЧИКИ СОБЫТИЙ ИНТЕРФЕЙСА ---
-    function escapeHtml(str) {
-      if (!str) return '';
-      return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-    }
-
-    // Главный экран
-    document.getElementById('btn-create-host').addEventListener('click', () => startHostSession(false));
-    document.getElementById('btn-open-offline-editor').addEventListener('click', () => startHostSession(true));
-
-    document.getElementById('form-player-join').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const code = document.getElementById('input-room-code').value;
-      const name = document.getElementById('input-player-name').value;
-      joinAsPlayer(code, name);
-    });
-
-    // Навигация ведущего
-    document.getElementById('btn-host-exit').addEventListener('click', () => {
-      if (state.unsubscribeRoom) state.unsubscribeRoom();
-      state.role = null;
-      switchView('landing');
-    });
-
-    document.getElementById('tab-host-board').addEventListener('click', () => setHostTab('board'));
-    document.getElementById('tab-host-editor').addEventListener('click', () => setHostTab('editor'));
-    document.getElementById('btn-banner-open-editor').addEventListener('click', () => setHostTab('editor'));
-
-    document.getElementById('btn-reset-board').addEventListener('click', async () => {
-      state.themes.forEach((t) => t.questions.forEach((q) => { q.played = false; }));
-      saveThemesLocally();
-      renderGameBoard();
-      await syncHostStateToCloud();
-      showToast('Все ячейки на табло снова открыты', 'info');
-    });
-
-    // Добавление команды вручную на ноутбуке (удобно для одиночного тестирования)
-    document.getElementById('btn-add-manual-team').addEventListener('click', async () => {
-      const num = Object.keys(state.players).length + 1;
-      const pid = `manual_${Date.now()}`;
-      state.players[pid] = {
-        name: `Команда ${num}`,
-        score: 0,
-        joinedAt: Date.now()
-      };
-      renderHostScoreboard();
-      await syncHostStateToCloud();
-    });
-
-    // Редактор тем
-    document.getElementById('btn-editor-add-theme').addEventListener('click', () => {
-      const idx = state.themes.length;
-      state.themes.push({
-        id: `theme_${Date.now()}_${idx}`,
-        title: `Тема ${idx + 1}`,
-        questions: POINT_VALUES.map((pts) => ({
-          points: pts,
-          question: '',
-          answer: '',
-          special: 'normal',
-          played: false
-        }))
-      });
-      saveThemesLocally();
-      renderEditor();
-    });
-
-    document.getElementById('btn-editor-fill-demo').addEventListener('click', () => {
-      state.themes = createDemoFilledTemplate();
-      saveThemesLocally();
-      renderEditor();
-      showToast('Заполнены тестовые заглушки для проверки игры', 'info');
-    });
-
-    document.getElementById('btn-editor-clear-all').addEventListener('click', () => {
-      state.themes = createEmptyTemplate();
-      saveThemesLocally();
-      renderEditor();
-      showToast('Шаблоны очищены до пустого состояния', 'info');
-    });
-
-    document.getElementById('btn-save-and-play').addEventListener('click', async () => {
-      saveThemesLocally();
-      await syncHostStateToCloud();
-      setHostTab('board');
-      showToast('Темы и вопросы сохранены и обновлены!', 'success');
-    });
-
-    // Экспорт и импорт JSON
-    document.getElementById('btn-export-json').addEventListener('click', () => {
-      const blob = new Blob([JSON.stringify(state.themes, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `svoya_igra_pack_${new Date().toISOString().slice(0, 10)}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-    });
-
-    document.getElementById('input-import-json').addEventListener('change', async (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      try {
-        const text = await file.text();
-        const parsed = JSON.parse(text);
-        if (!Array.isArray(parsed) || !parsed[0]?.questions) {
-          throw new Error('Неверный формат файла');
+          });
+        } catch (err) {
+          console.error(err);
         }
-        state.themes = parsed;
+      }
+
+      function leavePlayerMode() {
+        destroyPeer();
+        state.role = null;
+        state.roomCode = null;
+        switchView('landing');
+      }
+
+      // --- 10. ОБРАБОТЧИКИ СОБЫТИЙ ---
+      document.getElementById('btn-create-host').addEventListener('click', () => startHostSession(false));
+      document.getElementById('btn-open-offline-editor').addEventListener('click', () => startHostSession(true));
+
+      document.getElementById('form-player-join').addEventListener('submit', (e) => {
+        e.preventDefault();
+        joinAsPlayer(
+          document.getElementById('input-room-code').value,
+          document.getElementById('input-player-name').value
+        );
+      });
+
+      document.getElementById('btn-host-exit').addEventListener('click', () => {
+        pauseTimer();
+        destroyPeer();
+        state.role = null;
+        switchView('landing');
+      });
+
+      document.getElementById('tab-host-board').addEventListener('click', () => setHostTab('board'));
+      document.getElementById('tab-host-editor').addEventListener('click', () => setHostTab('editor'));
+      document.getElementById('tab-host-final').addEventListener('click', () => setHostTab('final'));
+      document.getElementById('btn-banner-open-editor').addEventListener('click', () => setHostTab('editor'));
+
+      document.getElementById('btn-banner-demo').addEventListener('click', () => {
+        state.themes = createDemoFilledTemplate();
+        saveThemesLocally();
+        renderGameBoard();
+        showToast('Загружены демо-вопросы для быстрой проверки', 'success');
+      });
+
+      document.getElementById('btn-reset-board').addEventListener('click', () => {
+        state.themes.forEach((t) => t.questions.forEach((q) => { q.played = false; }));
+        saveThemesLocally();
+        renderGameBoard();
+        showToast('Все ячейки на табло снова открыты', 'info');
+      });
+
+      document.getElementById('btn-add-manual-team').addEventListener('click', () => {
+        const num = Object.keys(state.players).length + 1;
+        const pid = `manual_${Date.now()}`;
+        state.players[pid] = {
+          name: `Команда ${num}`,
+          score: 0,
+          online: true
+        };
+        renderHostScoreboard();
+        renderFinalPanel();
+        broadcastStateToPlayers();
+      });
+
+      // Редактор
+      document.getElementById('btn-editor-add-theme').addEventListener('click', () => {
+        const idx = state.themes.length;
+        state.themes.push({
+          id: `theme_${Date.now()}_${idx}`,
+          title: `Тема ${idx + 1}`,
+          questions: POINT_VALUES.map((pts) => ({
+            points: pts,
+            question: '',
+            answer: '',
+            special: 'normal',
+            played: false
+          }))
+        });
         saveThemesLocally();
         renderEditor();
-        await syncHostStateToCloud();
-        showToast('Пакет вопросов успешно загружен!', 'success');
-      } catch (err) {
-        showToast('Ошибка чтения JSON файла', 'error');
-      }
-      e.target.value = '';
-    });
+      });
 
-    // Модальное окно вопроса
-    document.getElementById('btn-close-question').addEventListener('click', () => closeQuestionModal(false));
-    document.getElementById('btn-mark-played').addEventListener('click', () => closeQuestionModal(true));
+      document.getElementById('btn-editor-fill-demo').addEventListener('click', () => {
+        state.themes = createDemoFilledTemplate();
+        saveThemesLocally();
+        renderEditor();
+        showToast('Заполнены демо-вопросы для тестирования', 'info');
+      });
 
-    document.getElementById('btn-toggle-answer').addEventListener('click', () => {
-      state.showAnswerInModal = !state.showAnswerInModal;
-      renderActiveQuestionModal();
-    });
+      document.getElementById('btn-editor-clear-all').addEventListener('click', () => {
+        state.themes = createEmptyTemplate();
+        saveThemesLocally();
+        renderEditor();
+        showToast('Шаблоны очищены до пустого состояния', 'info');
+      });
 
-    document.getElementById('btn-buzzer-open').addEventListener('click', async () => {
-      if (!state.activeQuestion) return;
-      const duration = Number(document.getElementById('select-timer-duration').value) || 0;
-      state.activeQuestion.buzzerOpen = true;
-      state.activeQuestion.buzzerOpenedAt = Date.now();
-      state.activeQuestion.timerDuration = duration;
-      renderActiveQuestionModal();
-      startHostTimer(duration);
-      await syncHostStateToCloud();
-    });
+      document.getElementById('btn-save-and-play').addEventListener('click', () => {
+        saveThemesLocally();
+        setHostTab('board');
+        showToast('Темы и вопросы сохранены!', 'success');
+      });
 
-    document.getElementById('btn-buzzer-lock').addEventListener('click', async () => {
-      if (!state.activeQuestion) return;
-      stopHostTimer();
-      state.activeQuestion.buzzerOpen = false;
-      renderActiveQuestionModal();
-      await syncHostStateToCloud();
-    });
+      // Экспорт / Импорт JSON
+      document.getElementById('btn-export-json').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(state.themes, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `svoya_igra_pack_${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+      });
 
-    document.getElementById('btn-answer-correct').addEventListener('click', async () => {
-      const aq = state.activeQuestion;
-      if (!aq) return;
-      stopHostTimer();
-      const buzzes = getSortedBuzzes(aq);
-      if (buzzes.length > 0) {
-        const winnerId = buzzes[0].playerId;
-        if (state.players[winnerId]) {
-          state.players[winnerId].score = (state.players[winnerId].score || 0) + aq.points;
+      document.getElementById('input-import-json').addEventListener('change', async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        try {
+          const text = await file.text();
+          const parsed = JSON.parse(text);
+          if (!Array.isArray(parsed) || !parsed[0]?.questions) {
+            throw new Error('Неверный формат');
+          }
+          state.themes = parsed;
+          saveThemesLocally();
+          renderEditor();
+          showToast('Пакет вопросов успешно загружен!', 'success');
+        } catch (err) {
+          showToast('Ошибка чтения JSON файла', 'error');
         }
-        showToast(`+${aq.points} баллов для «${buzzes[0].name}»!`, 'success');
-      }
-      renderHostScoreboard();
-      await closeQuestionModal(true);
-    });
+        e.target.value = '';
+      });
 
-    document.getElementById('btn-answer-wrong').addEventListener('click', async () => {
-      const aq = state.activeQuestion;
-      if (!aq) return;
-      const buzzes = getSortedBuzzes(aq);
-      if (buzzes.length > 0) {
-        const wrongId = buzzes[0].playerId;
-        if (state.players[wrongId]) {
-          state.players[wrongId].score = (state.players[wrongId].score || 0) - aq.points;
+      // Таймер и модальное окно вопроса
+      document.getElementById('btn-timer-toggle').addEventListener('click', () => {
+        if (state.timer.running) pauseTimer();
+        else startTimer();
+      });
+      document.getElementById('btn-timer-reset').addEventListener('click', resetTimer);
+      document.getElementById('timer-duration-select').addEventListener('change', resetTimer);
+
+      document.getElementById('btn-close-question').addEventListener('click', () => closeQuestionModal(false));
+      document.getElementById('btn-mark-played').addEventListener('click', () => closeQuestionModal(true));
+
+      document.getElementById('btn-toggle-answer').addEventListener('click', () => {
+        state.showAnswerInModal = !state.showAnswerInModal;
+        renderActiveQuestionModal();
+      });
+
+      document.getElementById('btn-buzzer-open').addEventListener('click', () => {
+        if (!state.activeQuestion) return;
+        state.activeQuestion.buzzerOpen = true;
+        state.gamePhase = 'BUZZER_OPEN';
+        startTimer();
+        renderActiveQuestionModal();
+        broadcastStateToPlayers();
+      });
+
+      document.getElementById('btn-buzzer-lock').addEventListener('click', () => {
+        if (!state.activeQuestion) return;
+        state.activeQuestion.buzzerOpen = false;
+        state.gamePhase = 'BUZZER_LOCKED';
+        pauseTimer();
+        renderActiveQuestionModal();
+        broadcastStateToPlayers();
+      });
+
+      document.getElementById('btn-answer-correct').addEventListener('click', () => {
+        const aq = state.activeQuestion;
+        if (!aq) return;
+        const buzzes = getSortedBuzzes(aq);
+        if (buzzes.length > 0) {
+          const winnerId = buzzes[0].playerId;
+          if (state.players[winnerId]) {
+            state.players[winnerId].score = (state.players[winnerId].score || 0) + aq.points;
+          }
+          showToast(`+${aq.points} баллов для «${buzzes[0].name}»!`, 'success');
         }
-        aq.blockedPlayers = [...(aq.blockedPlayers || []), wrongId];
-        // Сбрасываем остальные нажатия и снова открываем баззер для других команд
-        aq.buzzes = {};
-        aq.buzzerOpen = true;
-        const duration = Number(document.getElementById('select-timer-duration').value) || 0;
-        startHostTimer(duration);
-        showToast(`-${aq.points} баллов для «${buzzes[0].name}». Приём ответов открыт снова!`, 'warning');
+        renderHostScoreboard();
+        closeQuestionModal(true);
+      });
+
+      document.getElementById('btn-answer-wrong').addEventListener('click', () => {
+        const aq = state.activeQuestion;
+        if (!aq) return;
+        const buzzes = getSortedBuzzes(aq);
+        if (buzzes.length > 0) {
+          const wrongId = buzzes[0].playerId;
+          if (state.players[wrongId]) {
+            state.players[wrongId].score = (state.players[wrongId].score || 0) - aq.points;
+          }
+          aq.blockedPlayers = [...(aq.blockedPlayers || []), wrongId];
+          aq.buzzes = {};
+          aq.buzzerOpen = true;
+          state.gamePhase = 'BUZZER_OPEN';
+          startTimer();
+          showToast(`-${aq.points} баллов для «${buzzes[0].name}». Приём ответов открыт снова!`, 'warning');
+        }
+        renderHostScoreboard();
+        renderActiveQuestionModal();
+        broadcastStateToPlayers();
+      });
+
+      // Финальный раунд (кнопки ведущего и игрока)
+      document.getElementById('btn-final-open-submissions').addEventListener('click', () => {
+        state.finalRound.active = true;
+        state.finalRound.accepting = true;
+        state.finalRound.revealed = false;
+        state.finalRound.theme = document.getElementById('input-final-theme').value.trim() || 'Финальный вопрос';
+        state.finalRound.question = document.getElementById('input-final-question').value.trim();
+        state.finalRound.answer = document.getElementById('input-final-answer').value.trim();
+        state.finalRound.submissions = {};
+        state.gamePhase = 'FINAL_ROUND';
+
+        document.getElementById('btn-final-open-submissions').classList.add('hidden');
+        document.getElementById('btn-final-lock-submissions').classList.remove('hidden');
+        renderFinalPanel();
+        broadcastStateToPlayers();
+        showToast('Финальный раунд открыт на телефонах игроков!', 'success');
+      });
+
+      document.getElementById('btn-final-lock-submissions').addEventListener('click', () => {
+        state.finalRound.accepting = false;
+        state.finalRound.revealed = true;
+        document.getElementById('btn-final-lock-submissions').classList.add('hidden');
+        document.getElementById('btn-final-open-submissions').classList.remove('hidden');
+        renderFinalPanel();
+        broadcastStateToPlayers();
+      });
+
+      document.getElementById('btn-final-reset').addEventListener('click', () => {
+        state.finalRound.active = false;
+        state.finalRound.accepting = false;
+        state.finalRound.revealed = false;
+        state.finalRound.submissions = {};
+        state.gamePhase = 'BOARD';
+        document.getElementById('btn-final-lock-submissions').classList.add('hidden');
+        document.getElementById('btn-final-open-submissions').classList.remove('hidden');
+        renderFinalPanel();
+        broadcastStateToPlayers();
+      });
+
+      document.getElementById('form-player-final').addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (!state.playerConn || !state.playerConn.open) return;
+        const wager = Number(document.getElementById('input-player-wager').value) || 0;
+        const answer = document.getElementById('input-player-final-answer').value.trim();
+        lastSubmittedFinal = true;
+        state.playerConn.send({
+          type: 'FINAL_SUBMIT',
+          playerId: state.playerId,
+          wager,
+          answer
+        });
+        renderPlayerScreen();
+      });
+
+      // QR-код и ссылка (локальная генерация через QRCode.js)
+      document.getElementById('btn-show-qr').addEventListener('click', () => {
+        const baseUrl = window.location.href.split('?')[0];
+        const joinUrl = `${baseUrl}?room=${state.roomCode}`;
+        document.getElementById('qr-room-code-big').textContent = state.roomCode;
+        document.getElementById('share-url-input').value = joinUrl;
+
+        const qrBox = document.getElementById('qr-code-box');
+        qrBox.innerHTML = '';
+        if (typeof QRCode !== 'undefined') {
+          new QRCode(qrBox, {
+            text: joinUrl,
+            width: 180,
+            height: 180,
+            colorDark: '#040B1A',
+            colorLight: '#FFFFFF',
+            correctLevel: QRCode.CorrectLevel.M
+          });
+        } else {
+          qrBox.innerHTML = `<p class="text-slate-900 font-bold text-sm p-4">Введите код ${state.roomCode} на сайте</p>`;
+        }
+
+        document.getElementById('modal-qr').classList.remove('hidden');
+      });
+
+      document.getElementById('btn-close-qr').addEventListener('click', () => {
+        document.getElementById('modal-qr').classList.add('hidden');
+      });
+
+      document.getElementById('btn-copy-link').addEventListener('click', () => {
+        const input = document.getElementById('share-url-input');
+        input.select();
+        document.execCommand('copy');
+        showToast('Ссылка для игроков скопирована!', 'success');
+      });
+
+      // Экран игрока
+      document.getElementById('btn-player-buzzer').addEventListener('click', handlePlayerBuzz);
+      document.getElementById('btn-player-leave').addEventListener('click', leavePlayerMode);
+
+      // Автозаполнение кода комнаты из URL (?room=1234)
+      function checkUrlParams() {
+        const params = new URLSearchParams(window.location.search);
+        const roomParam = params.get('room');
+        if (roomParam && /^\d{4}$/.test(roomParam)) {
+          document.getElementById('input-room-code').value = roomParam;
+        }
       }
-      renderHostScoreboard();
-      renderActiveQuestionModal();
-      await syncHostStateToCloud();
-    });
 
-    // QR-код и копирование ссылки
-    document.getElementById('btn-show-qr').addEventListener('click', () => {
-      const baseUrl = window.location.href.split('?')[0];
-      const joinUrl = `${baseUrl}?room=${state.roomCode}`;
-      document.getElementById('qr-room-code-big').textContent = state.roomCode;
-      document.getElementById('share-url-input').value = joinUrl;
-      document.getElementById('qr-image').src = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(joinUrl)}`;
-      document.getElementById('modal-qr').classList.remove('hidden');
-    });
-
-    document.getElementById('btn-close-qr').addEventListener('click', () => {
-      document.getElementById('modal-qr').classList.add('hidden');
-    });
-
-    document.getElementById('btn-copy-link').addEventListener('click', () => {
-      const input = document.getElementById('share-url-input');
-      input.select();
-      document.execCommand('copy');
-      showToast('Ссылка для игроков скопирована!', 'success');
-    });
-
-    // Экран игрока
-    document.getElementById('btn-player-buzzer').addEventListener('click', handlePlayerBuzz);
-    document.getElementById('btn-player-leave').addEventListener('click', leavePlayerMode);
-
-    // Автоподстановка кода комнаты из URL (?room=1234) при сканировании QR
-    function checkUrlParams() {
-      const params = new URLSearchParams(window.location.search);
-      const roomParam = params.get('room');
-      if (roomParam && /^\d{4}$/.test(roomParam)) {
-        document.getElementById('input-room-code').value = roomParam;
-      }
-    }
-
-    // Запуск
-    window.addEventListener('DOMContentLoaded', () => {
-      checkUrlParams();
-      initBackend();
-    });
+      window.addEventListener('DOMContentLoaded', checkUrlParams);
+    })();
   </script>
 </body>
 </html>
