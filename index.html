@@ -171,9 +171,9 @@
             <p id="r2-question-text" class="text-2xl font-bold text-slate-400 italic my-4">
               Текст вопроса скрыт от игроков, пока принимаются ставки...
             </p>
-            <!-- Ответ ведущего -->
-            <div class="p-4 bg-emerald-950/60 border border-emerald-700/70 rounded-xl mt-3">
-              <span class="text-xs text-emerald-400 uppercase font-bold">Правильный ответ (виден только ведущему):</span>
+            <!-- Ответ ведущего (показывается только на этапе проверки) -->
+            <div id="r2-host-answer-box" class="hidden p-4 bg-emerald-950/60 border border-emerald-700/70 rounded-xl mt-3">
+              <span class="text-xs text-emerald-400 uppercase font-bold">Правильный ответ:</span>
               <p id="r2-answer-text" class="text-lg font-bold text-white mt-1"></p>
             </div>
           </div>
@@ -213,7 +213,7 @@
               <span id="r3-status-badge" class="px-3 py-1 bg-blue-500/20 text-blue-300 rounded-lg text-xs font-bold">Идёт выполнение</span>
             </div>
 
-            <div class="text-xs font-bold uppercase text-emerald-400 mb-2">Ключ правильных пар (только для ведущего):</div>
+            <div class="text-xs font-bold uppercase text-slate-400 mb-2">Пары задания:</div>
             <div id="r3-pairs-display" class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4"></div>
           </div>
 
@@ -242,7 +242,7 @@
           <h2 id="r4-title" class="text-2xl font-black text-white mb-3">Финал</h2>
           <img id="r4-image-preview" class="hidden max-h-56 rounded-xl mb-4 object-contain border border-slate-700" />
           <p id="r4-question" class="text-lg text-slate-200 leading-relaxed bg-slate-950/70 p-4 rounded-xl border border-slate-800"></p>
-          <div id="r4-criteria-box" class="mt-3 p-4 bg-indigo-950/70 border border-indigo-700 rounded-xl text-sm text-indigo-200 whitespace-pre-line"></div>
+          <div id="r4-criteria-box" class="hidden mt-3 p-4 bg-indigo-950/70 border border-indigo-700 rounded-xl text-sm text-indigo-200 whitespace-pre-line"></div>
         </div>
 
         <div class="flex-1 bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col">
@@ -322,9 +322,9 @@
         <p class="text-slate-400 text-sm">Нажмите «Открыть баззеры», чтобы участники могли нажать кнопку на телефоне.</p>
       </div>
 
-      <!-- Ответ (виден ТОЛЬКО ведущему) -->
-      <div id="m-r1-answer-box" class="p-4 rounded-2xl bg-emerald-950/70 border border-emerald-600/80 text-center">
-        <span class="text-xs uppercase font-bold text-emerald-400">Правильный ответ (виден только вам):</span>
+      <!-- Ответ (скрыт до нажатия кнопки ведущим) -->
+      <div id="m-r1-answer-box" class="hidden p-4 rounded-2xl bg-emerald-950/70 border border-emerald-600/80 text-center">
+        <span class="text-xs uppercase font-bold text-emerald-400">Правильный ответ:</span>
         <p id="m-r1-answer" class="text-xl font-extrabold text-white mt-1"></p>
       </div>
 
@@ -342,6 +342,9 @@
         </div>
 
         <div class="flex gap-2">
+          <button onclick="document.getElementById('m-r1-answer-box').classList.toggle('hidden')" class="px-4 py-3 bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-700/50 font-bold rounded-xl text-sm">
+            Показать / скрыть ответ
+          </button>
           <button onclick="r1CloseQuestion()" class="px-5 py-3 bg-slate-700 hover:bg-slate-600 text-white font-bold rounded-xl text-sm">
             Закрыть вопрос
           </button>
@@ -1145,6 +1148,7 @@ function openR1Cell(tIdx, qIdx) {
   document.getElementById('m-r1-points').textContent = qObj.points;
   document.getElementById('m-r1-text').textContent = qObj.q;
   document.getElementById('m-r1-answer').textContent = qObj.a;
+  document.getElementById('m-r1-answer-box').classList.add('hidden');
 
   const imgEl = document.getElementById('m-r1-image');
   if (qObj.image) {
@@ -1285,6 +1289,9 @@ function renderHostR2() {
   const qText = document.getElementById('r2-question-text');
   const imgEl = document.getElementById('r2-image-preview');
 
+  const r2AnsBox = document.getElementById('r2-host-answer-box');
+  if (r2AnsBox) r2AnsBox.classList.toggle('hidden', hostState.r2Phase !== 'revealed');
+
   if (hostState.r2Phase === 'betting') {
     phaseBadge.textContent = 'Этап 1: Приём ставок';
     qText.textContent = 'Текст вопроса скрыт от игроков, пока принимаются ставки...';
@@ -1404,13 +1411,14 @@ function renderHostR3() {
   document.getElementById('r3-task-title').textContent = task.title;
   document.getElementById('r3-status-badge').textContent = hostState.r3Finished ? 'Завершено' : 'Команды соединяют пары...';
 
-  // Ведущий всегда видит правильные пары у себя на экране
   const pairsBox = document.getElementById('r3-pairs-display');
   pairsBox.innerHTML = task.pairs.map(p => `
     <div class="flex items-center justify-between bg-slate-950 border border-slate-800 px-4 py-3 rounded-xl">
       <span class="font-bold text-white text-sm">${escapeHtml(p.left)}</span>
       <span class="text-slate-500 mx-2">→</span>
-      <span class="font-bold text-sm text-emerald-400">${escapeHtml(p.right)}</span>
+      <span class="font-bold text-sm ${hostState.r3Finished ? 'text-emerald-400' : 'text-slate-500'}">
+        ${hostState.r3Finished ? escapeHtml(p.right) : '???'}
+      </span>
     </div>
   `).join('');
 
